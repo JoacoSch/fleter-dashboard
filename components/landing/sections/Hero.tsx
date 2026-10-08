@@ -1,16 +1,28 @@
+"use client";
+
+import { useRef } from "react";
 import Stage from "../fx/Stage";
+import HeroCanvas from "../three/HeroCanvas";
 import EmpezarButton from "../ui/EmpezarButton";
 import HeroVideo from "./HeroVideo";
 
 /**
- * Sticky de 220vh sobre un loop de video (videos/hero-loop, HyperFrames; antes era
- * una escena 3D). El scroll sólo acerca el fondo y hace pasar del copy a la card del
- * viaje: todo con --p en CSS, sin JS. Ver .lp-hero__* en styles/landing/hero.css.
+ * Sticky de 320vh. Arranca con un loop de video (videos/hero-loop, HyperFrames) y, al
+ * scrollear, cruza a la escena 3D que sube a la vista cenital del mapa (HeroScene).
+ * El cruce y los textos se resuelven con --p en CSS; el 3D lee el progreso por ref.
  */
 export default function Hero() {
+  const progress = useRef(0);
+
   return (
-    <Stage className="lp-hero">
+    <Stage
+      className="lp-hero"
+      onProgress={(p) => {
+        progress.current = p;
+      }}
+    >
       <div className="lp-hero__stick">
+        <HeroCanvas progress={progress} />
         <div className="lp-hero__media" aria-hidden="true">
           <HeroVideo />
         </div>
