@@ -1,10 +1,11 @@
 import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { calcularResumen, type ViajeResumenInput, type Vista } from "@/lib/analytics-cliente";
+import { viajesDeMiPyme } from "@/lib/server-pyme";
 import { mockHistorialCliente } from "@/lib/mock-historial-cliente";
 
 /**
- * BFF del Analytics de la PyME. Trae `mis-viajes` una sola vez y calcula el
+ * BFF del Analytics de la PyME. Trae los viajes de la PyME una sola vez y calcula el
  * período, el anterior y la serie del gráfico en `lib/analytics-cliente.ts`.
  * Cálculo de pantalla autorizado el 15-09 (`OPEN.md` → D6).
  *
@@ -12,7 +13,6 @@ import { mockHistorialCliente } from "@/lib/mock-historial-cliente";
  * `tz` (getTimezoneOffset del browser, en minutos).
  */
 
-const API_URL = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const VISTAS: Vista[] = ["semanal", "mensual", "personalizado", "todo"];
 
 export async function GET(request: NextRequest) {
@@ -41,14 +41,8 @@ export async function GET(request: NextRequest) {
 
   let viajes: ViajeResumenInput[];
   try {
-    // Sin filtros: el período anterior y la serie necesitan más que el rango
-    // pedido, y el contrato no documenta `desde`/`hasta` en este endpoint.
-    const res = await fetch(`${API_URL}/api/viajes/mis-viajes`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`Backend error ${res.status}`);
-    viajes = await res.json();
+    // Sin filtros: el período anterior y la serie necesitan más que el rango pedido.
+    viajes = await viajesDeMiPyme<ViajeResumenInput>(token);
   } catch {
     return Response.json({ error: "Error al obtener viajes" }, { status: 502 });
   }

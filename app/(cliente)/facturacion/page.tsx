@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FileDown, Receipt } from "lucide-react";
-import { api } from "@/lib/api";
+import { apiPyme } from "@/lib/api-pyme";
+import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { formatARS, fmtDate } from "@/lib/utils";
 import { separarDireccion, fmtHora24 } from "@/lib/viajes";
 import type { MesComprobantes } from "@/lib/facturacion-cliente";
@@ -14,6 +15,7 @@ import type { MesComprobantes } from "@/lib/facturacion-cliente";
  * del mes lo arma el BFF y está rotulado como informativo.
  */
 export default function FacturacionPage() {
+  const { id: orgId } = useOrganizacion();
   const [meses, setMeses] = useState<MesComprobantes[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [abriendo, setAbriendo] = useState<number | null>(null);
@@ -30,7 +32,8 @@ export default function FacturacionPage() {
     setAbriendo(id);
     setRemitoError(null);
     try {
-      const { remito_url } = await api.get<{ remito_url: string }>(`/api/viajes/${id}/remito`);
+      if (orgId == null) throw new Error("No se encontró tu PyME");
+      const { remito_url } = await apiPyme.remito(orgId, id);
       window.open(remito_url, "_blank", "noopener,noreferrer");
     } catch (e) {
       setRemitoError({ id, msg: e instanceof Error ? e.message : "No se pudo obtener el remito" });

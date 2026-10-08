@@ -165,3 +165,26 @@ export interface ViajePyme {
 }
 
 export type GrupoViajePyme = "activos" | "en_curso" | "historial";
+
+export interface ParadaNueva {
+  lat: number;
+  lng: number;
+  direccion?: string;
+}
+
+/** Body de `POST /api/organizaciones/:id/viajes`. `zona` no se manda: la calcula el servidor. */
+export interface NuevoViajePyme {
+  id_conductor: number;
+  fecha_programada: string;
+  paradas: ParadaNueva[];
+  condiciones_requeridas: string[];
+  descripcion?: string;
+}
+
+/** Body de `PUT /api/organizaciones/:id/viajes/:idViaje`: sólo lo que cambia. */
+export interface EdicionViajePyme {
+  fecha_programada?: string;
+  paradas?: ParadaNueva[];
+  condiciones_requeridas?: string[];
+  descripcion?: string | null;
+}

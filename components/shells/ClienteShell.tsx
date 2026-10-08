@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { api } from "@/lib/api";
+import { apiPyme } from "@/lib/api-pyme";
 import { formatARS, fmtDate } from "@/lib/utils";
 import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
 import { BarChart2, ClipboardList, Truck, FileText, User, LogOut, Users, IdCard } from "lucide-react";
@@ -17,11 +17,10 @@ import Isotipo from "@/components/Isotipo";
 interface RecentViaje {
   id_viaje: number;
   precio_real: number | null;
-  precio_estimado: number;
+  precio_estimado: number | null;
   fecha_programada: string;
-  creado_en: string;
   estado: string;
-  paradas: { orden: number; direccion: string }[];
+  paradas: { orden: number; direccion: string | null }[];
 }
 
 const ACTIVE_ESTADO_LABELS: Record<string, string> = {
@@ -43,6 +42,7 @@ export default function ClienteShell({
   const nombre = profile?.nombre ?? user.nombre;
   const apellido = profile?.apellido ?? user.apellido;
   const empresa = profile?.organizacion?.nombre ?? user.organizacion?.nombre ?? "";
+  const orgId = profile?.organizacion?.id_organizacion ?? user.organizacion?.id_organizacion ?? null;
 
   const pathname = usePathname();
   const router = useRouter();
@@ -65,7 +65,8 @@ export default function ClienteShell({
   }, [menuOpen]);
 
   useEffect(() => {
-    api.get<RecentViaje[]>("/api/viajes/mis-viajes")
+    if (orgId == null) return;
+    apiPyme.viajes(orgId)
       .then((data) => {
         setTotalViajes(data.length);
         // "En curso" = físicamente arrancado. Un viaje aceptado para otro día
@@ -73,14 +74,14 @@ export default function ClienteShell({
         const active = data.filter((v) => esEnCurso(v.estado));
         setActiveViajes(active);
         const sorted = [...data].sort((a, b) => {
-          const da = new Date(a.fecha_programada ?? a.creado_en).getTime();
-          const db = new Date(b.fecha_programada ?? b.creado_en).getTime();
+          const da = new Date(a.fecha_programada).getTime();
+          const db = new Date(b.fecha_programada).getTime();
           return db - da;
         });
         setRecentViajes(sorted.slice(0, 5));
       })
       .catch(() => {});
-  }, []);
+  }, [orgId]);
 
   async function handleLogout() {
     await logout();
@@ -155,7 +156,7 @@ export default function ClienteShell({
                   ? v.paradas.reduce((max, p) => (p.orden > max.orden ? p : max), v.paradas[0])?.direccion
                   : "—";
               const precio = v.precio_real ?? v.precio_estimado;
-              const fecha = fmtDate(v.fecha_programada ?? v.creado_en);
+              const fecha = fmtDate(v.fecha_programada);
               return (
                 <Link key={v.id_viaje} href={`/viajes/${v.id_viaje}`} className="sidebar__recent-item">
                   <span className="sidebar__recent-dest">{destino}</span>

@@ -3,6 +3,8 @@ import type {
   CanjeChofer,
   CanjeCliente,
   Chofer,
+  EdicionViajePyme,
+  NuevoViajePyme,
   GrupoViajePyme,
   InvitacionCreada,
   InvitacionPendiente,
@@ -50,5 +52,18 @@ export const apiPyme = {
     const qs = q.toString();
     return api.get<ViajePyme[]>(`/api/organizaciones/${id}/viajes${qs ? `?${qs}` : ""}`);
   },
+  crearViaje: (id: number, b: NuevoViajePyme) => api.post<ViajePyme>(`/api/organizaciones/${id}/viajes`, b),
+  viaje: (id: number, idViaje: number) => api.get<ViajePyme>(`/api/organizaciones/${id}/viajes/${idViaje}`),
+  editarViaje: (id: number, idViaje: number, b: EdicionViajePyme) =>
+    api.put<ViajePyme>(`/api/organizaciones/${id}/viajes/${idViaje}`, b),
+  reasignarViaje: (id: number, idViaje: number, idConductor: number) =>
+    api.post<ViajePyme>(`/api/organizaciones/${id}/viajes/${idViaje}/reasignar`, { id_conductor: idConductor }),
+  cancelarViaje: (id: number, idViaje: number, motivo?: string) =>
+    api.post<{ mensaje: string; id_viaje: number; estado: "CANCELADO"; causa_cancelacion: "ORGANIZACION" }>(
+      `/api/organizaciones/${id}/viajes/${idViaje}/cancelar`,
+      motivo ? { motivo } : {}
+    ),
+  remito: (id: number, idViaje: number) =>
+    api.get<{ remito_url: string }>(`/api/organizaciones/${id}/viajes/${idViaje}/remito`),
   misOrganizacionesChofer: () => api.get<OrganizacionDeChofer[]>("/api/choferes/mis-organizaciones"),
 };

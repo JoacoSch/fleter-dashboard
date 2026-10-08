@@ -2,62 +2,25 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
+import { apiPyme } from "@/lib/api-pyme";
+import { useOrganizacion } from "@/hooks/useOrganizacion";
+import type { GrupoViajePyme, ViajePyme } from "@/lib/types-pyme";
 import { usePeriodo } from "@/hooks/usePeriodo";
 import PeriodoSelector from "@/components/PeriodoSelector";
 import { formatARS, fmtDate, fmtTime, formatDuracion } from "@/lib/utils";
-import { ESTADO_LABEL as ESTADO_LABEL_BASE, esFinalizado } from "@/lib/estados";
-
-const ESTADO_LABEL: Record<string, string> = {
-  ...ESTADO_LABEL_BASE,
-  // El cliente ve el estado de la parada además del estado del viaje.
-  ENTREGADO: "ENTREGADO",
-  FINALIZADO: "FINALIZADO",
-  // Asignado o reservado pero sin arrancar: es un viaje próximo, no uno en curso.
-  RESERVADO_POR_EMPRESA: "PRÓXIMO",
-  CONDUCTOR_ASIGNADO: "PRÓXIMO",
-};
-
-const ESTADO_CSS: Record<string, string> = {
-  ENTREGADO: "ENTREGADO",
-  FINALIZADO: "ENTREGADO",
-  CANCELADO: "CANCELADO",
-  BUSCANDO_CONDUCTOR: "BUSCANDO_FLETERO",
-  RESERVADO_POR_EMPRESA: "CONDUCTOR_ASIGNADO",
-  CONDUCTOR_ASIGNADO: "CONDUCTOR_ASIGNADO",
-  EN_CAMINO_A_ORIGEN: "EN_RUTA",
-  CARGANDO: "EN_RUTA",
-  EN_RUTA: "EN_RUTA",
-  DESCARGANDO: "EN_RUTA",
-};
+import { ESTADO_LABEL, esFinalizado } from "@/lib/estados";
 
 type SortKey = "fecha" | "precio_real" | "duracion_real";
-type FilterKey = "TODOS" | "ENTREGADO" | "CANCELADO" | "CON_ALERTAS";
-
-interface Parada { orden: number; direccion: string; }
-
-interface MisViajesItem {
-  id_viaje: number;
-  zona: "CABA" | "PROVINCIA" | "MIXTO";
-  precio_estimado: number;
-  precio_real: number | null;
-  estado: string;
-  fecha_programada: string;
-  creado_en: string;
-  duracion_real?: number | null;
-  vencido?: boolean;
-  alertas_count?: number;
-  paradas: Parada[];
-  conductor: { usuario: { nombre: string; apellido: string } } | null;
-}
+type FilterKey = "TODOS" | GrupoViajePyme;
 
 const PAGE_SIZE = 7;
 
+/** Los grupos son del backend (`?grupo=`): el filtro se hace en el servidor. */
 const FILTER_CHIPS: { key: FilterKey; label: string }[] = [
-  { key: "TODOS",       label: "Todos" },
-  { key: "ENTREGADO",   label: "Entregados" },
-  { key: "CANCELADO",   label: "Cancelados" },
-  { key: "CON_ALERTAS", label: "Con alertas" },
+  { key: "TODOS",     label: "Todos" },
+  { key: "activos",   label: "Activos" },
+  { key: "en_curso",  label: "En curso" },
+  { key: "historial", label: "Historial" },
 ];
 
 const COLS: { label: string; sortable?: SortKey }[] = [
@@ -68,7 +31,7 @@ const COLS: { label: string; sortable?: SortKey }[] = [
   { label: "Estado" },
   { label: "Duración", sortable: "duracion_real" },
   { label: "Precio",   sortable: "precio_real" },
-  { label: "!" },
+  { label: "" },
   { label: "" },
 ];
 
@@ -85,7 +48,8 @@ export default function ViajesPage() {
   const router = useRouter();
   const { periodo } = usePeriodo();
 
-  const [rawViajes, setRawViajes] = useState<MisViajesItem[]>([]);
+  const { id: orgId } = useOrganizacion();
+  const [rawViajes, setRawViajes] = useState<ViajePyme[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("fecha");
@@ -93,26 +57,25 @@ export default function ViajesPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("TODOS");
+  const [intento, setIntento] = useState(0);
 
-  async function fetchViajes() {
-    try {
-      const data = await api.get<MisViajesItem[]>("/api/viajes/mis-viajes");
-      setRawViajes(data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Error al cargar los viajes");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // loading arranca en true desde el useState inicial (fetch de montaje).
-  // setState solo en callbacks async (.then/.catch/.finally), nunca sincrónico.
+  // loading arranca en true; cambiar de grupo o reintentar lo vuelven a poner en
+  // true desde el handler. setState solo en callbacks async, nunca sincrónico.
   useEffect(() => {
-    api.get<MisViajesItem[]>("/api/viajes/mis-viajes")
+    if (orgId == null) return;
+    apiPyme
+      .viajes(orgId, filter === "TODOS" ? undefined : { grupo: filter })
       .then(setRawViajes)
       .catch((e) => setError(e instanceof Error ? e.message : "Error al cargar los viajes"))
       .finally(() => setLoading(false));
-  }, []);
+  }, [orgId, filter, intento]);
+
+  function cambiarFiltro(key: FilterKey) {
+    if (key === filter) return;
+    setLoading(true);
+    setError(null);
+    setFilter(key);
+  }
 
   // Reset a la primera página cuando cambia el período/orden/filtro/búsqueda.
   // Patrón de React "adjusting state during render" en vez de un useEffect.
@@ -127,19 +90,18 @@ export default function ViajesPage() {
     let items = rawViajes;
     if (periodo.mode !== "todo") {
       items = items.filter((v) => {
-        const d = new Date(v.fecha_programada ?? v.creado_en);
+        const d = new Date(v.fecha_programada);
         return d >= periodo.desde && d <= periodo.hasta;
       });
     }
-    if (filter === "ENTREGADO") items = items.filter((v) => esFinalizado(v.estado));
-    else if (filter === "CANCELADO") items = items.filter((v) => v.estado === "CANCELADO");
-    else if (filter === "CON_ALERTAS") items = items.filter((v) => (v.alertas_count ?? 0) > 0);
     if (search) {
       const q = search.toLowerCase();
       items = items.filter((v) => {
         const origen = v.paradas.find((p) => p.orden === 1)?.direccion ?? "";
         const destino = v.paradas.reduce((max, p) => (p.orden > max.orden ? p : max), v.paradas[0])?.direccion ?? "";
+        const chofer = v.conductor ? `${v.conductor.nombre} ${v.conductor.apellido}`.toLowerCase() : "";
         return (
+          chofer.includes(q) ||
           origen.toLowerCase().includes(q) ||
           destino.toLowerCase().includes(q) ||
           `vj-${v.id_viaje}`.includes(q.replace("vj-", "").replace("vj", ""))
@@ -147,17 +109,17 @@ export default function ViajesPage() {
       });
     }
     return items;
-  }, [rawViajes, periodo, filter, search]);
+  }, [rawViajes, periodo, search]);
 
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
       let va: number | null = null, vb: number | null = null;
       if (sortKey === "fecha") {
-        va = new Date(a.fecha_programada ?? a.creado_en).getTime();
-        vb = new Date(b.fecha_programada ?? b.creado_en).getTime();
+        va = new Date(a.fecha_programada).getTime();
+        vb = new Date(b.fecha_programada).getTime();
       } else if (sortKey === "precio_real") {
-        va = a.precio_real ?? a.precio_estimado;
-        vb = b.precio_real ?? b.precio_estimado;
+        va = a.precio_real ?? a.precio_estimado ?? null;
+        vb = b.precio_real ?? b.precio_estimado ?? null;
       } else if (sortKey === "duracion_real") {
         va = a.duracion_real ?? null;
         vb = b.duracion_real ?? null;
@@ -181,11 +143,11 @@ export default function ViajesPage() {
     <div>
       <div className="section-header">
         <div>
-          <h2>Record</h2>
+          <h2>Viajes</h2>
           <p>
             {!loading && !error
               ? `${filtered.length} ${filtered.length === 1 ? "viaje" : "viajes"} en el período`
-              : "Historial completo de fletes solicitados."}
+              : "Los viajes de tu PyME, de todos los miembros."}
           </p>
         </div>
       </div>
@@ -201,7 +163,7 @@ export default function ViajesPage() {
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
           <input
-            placeholder="Buscar por dirección o ID de viaje…"
+            placeholder="Buscar por dirección, chofer o ID de viaje…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -210,7 +172,7 @@ export default function ViajesPage() {
           <button
             key={c.key}
             className={`chip${filter === c.key ? " is-active" : ""}`}
-            onClick={() => setFilter(c.key)}
+            onClick={() => cambiarFiltro(c.key)}
             type="button"
           >
             {c.label}
@@ -221,7 +183,7 @@ export default function ViajesPage() {
       {error && (
         <div className="error-banner error-banner--row">
           <span>{error}</span>
-          <button className="btn" onClick={() => { setLoading(true); setError(null); fetchViajes(); }} type="button">Reintentar</button>
+          <button className="btn" onClick={() => { setLoading(true); setError(null); setIntento((n) => n + 1); }} type="button">Reintentar</button>
         </div>
       )}
 
@@ -256,9 +218,9 @@ export default function ViajesPage() {
         {!loading && pageItems.map((v) => {
           const origen = v.paradas.find((p) => p.orden === 1)?.direccion ?? "—";
           const destino = v.paradas.reduce((max, p) => (p.orden > max.orden ? p : max), v.paradas[0])?.direccion ?? "—";
-          const isoStr = v.fecha_programada ?? v.creado_en;
-          const estadoCss = ESTADO_CSS[v.estado] ?? v.estado;
+          const isoStr = v.fecha_programada;
           const estadoLabel = ESTADO_LABEL[v.estado] ?? v.estado;
+          const chofer = v.conductor ? `${v.conductor.nombre} ${v.conductor.apellido}` : "Sin chofer";
 
           return (
             <div key={v.id_viaje} className="trip-row" onClick={() => router.push(`/viajes/${v.id_viaje}`)}>
@@ -268,24 +230,21 @@ export default function ViajesPage() {
               <div className="trip-row__route">
                 <div className="trip-row__route-origin">{origen}</div>
                 <div className="trip-row__route-dest">{destino}</div>
+                <div className="trip-row__route-dest">{chofer}</div>
               </div>
               <div className="trip-row__id">VJ-{v.id_viaje}</div>
               <span className={`zone-tag ${v.zona}`}>{v.zona}</span>
               <span className="trip-row__estado">
-                <span className={`status ${estadoCss}`}>{estadoLabel}</span>
+                <span className={`status ${v.estado}`}>{estadoLabel}</span>
                 {v.vencido && <span className="badge-vencido">Vencido</span>}
               </span>
               <span className={`trip-row__dur${v.duracion_real ? "" : " trip-row__dur--null"}`}>
                 {formatDuracion(v.duracion_real)}
               </span>
               <span className={`trip-row__price${v.precio_real == null ? " trip-row__price--null" : ""}`}>
-                {v.precio_real != null ? formatARS(v.precio_real) : esFinalizado(v.estado) ? "—" : formatARS(v.precio_estimado)}
+                {v.precio_real != null ? formatARS(v.precio_real) : esFinalizado(v.estado) || v.precio_estimado == null ? "—" : formatARS(v.precio_estimado)}
               </span>
-              <span>
-                {(v.alertas_count ?? 0) > 0
-                  ? <span className="trip-row__alert-badge">{v.alertas_count}</span>
-                  : null}
-              </span>
+              <span />
               <span className="trip-row__chevron">›</span>
             </div>
           );
