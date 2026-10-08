@@ -1,6 +1,10 @@
 import type { Rol } from "./roles";
 
 export type EstadoViaje =
+  | "ASIGNADO"
+  | "CONFIRMADO"
+  | "RECHAZADO"
+  | "VENCIDO"
   | "BUSCANDO_CONDUCTOR"
   | "RESERVADO_POR_EMPRESA"
   | "CONDUCTOR_ASIGNADO"
@@ -14,6 +18,10 @@ export type EstadoViaje =
 export type Zona = "CABA" | "PROVINCIA" | "MIXTO";
 
 export const ESTADOS_VIAJE: EstadoViaje[] = [
+  "ASIGNADO",
+  "CONFIRMADO",
+  "RECHAZADO",
+  "VENCIDO",
   "BUSCANDO_CONDUCTOR",
   "RESERVADO_POR_EMPRESA",
   "CONDUCTOR_ASIGNADO",

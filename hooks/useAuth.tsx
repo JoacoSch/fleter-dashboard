@@ -21,15 +21,18 @@ import { getFirebaseAuth } from "@/lib/firebase";
 import { api } from "@/lib/api";
 import { MOCK } from "@/lib/config";
 import type { Rol } from "@/lib/roles";
+import type { OrganizacionResumen } from "@/lib/types-pyme";
 
 interface UserProfile {
   id: string;
   nombre: string;
   apellido: string;
   email: string;
-  empresa?: string;
-  cuit?: string;
   rol: Rol;
+  /** CLIENTE: su PyME activa, o `null` si todavía no pertenece a ninguna. */
+  organizacion?: OrganizacionResumen | null;
+  /** CONDUCTOR: PyMEs a las que está vinculado. */
+  organizaciones?: { id_organizacion: number; nombre: string }[];
 }
 
 interface RegisterData {
@@ -37,8 +40,6 @@ interface RegisterData {
   apellido: string;
   dni: string;
   email: string;
-  empresa: string;
-  cuit: string;
   password: string;
 }
 
@@ -77,6 +78,8 @@ interface AuthContextValue extends AuthState {
   register: (data: RegisterData) => Promise<void>;
   registerConductor: (data: RegisterConductorData) => Promise<void>;
   registerGerente: (data: RegisterGerenteData) => Promise<void>;
+  /** Vuelve a pedir /auth/me (tras crear una PyME o canjear un código). */
+  refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
   sendRecovery: (email: string) => Promise<void>;
 }
@@ -90,9 +93,13 @@ const MOCK_PROFILE: UserProfile = {
   nombre: "Joaquín",
   apellido: "Test",
   email: "joaco@fleter.com",
-  empresa: "PyME Demo S.A.",
-  cuit: "20-12345678-9",
   rol: MOCK_ROLE,
+  organizacion:
+    MOCK_ROLE === "CLIENTE"
+      ? { id_organizacion: 1, nombre: "PyME Demo S.A.", estado: "TRIAL", rol: "RESPONSABLE" }
+      : undefined,
+  organizaciones:
+    MOCK_ROLE === "CONDUCTOR" ? [{ id_organizacion: 1, nombre: "PyME Demo S.A." }] : undefined,
 };
 
 async function setCookieToken(token: string) {
@@ -197,8 +204,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       dni: data.dni,
       email: data.email,
       contrasena: data.password,
-      nombre_empresa: data.empresa,
-      cuit: data.cuit,
     });
   }, []);
 
@@ -253,13 +258,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ user: null, profile: null, role: null, loading: false });
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    if (MOCK) return;
+    const profile = await fetchProfile();
+    setState((prev) => ({ ...prev, profile, role: profile.rol }));
+  }, []);
+
   const sendRecovery = useCallback(async (email: string) => {
     if (MOCK) return;
     await sendPasswordResetEmail(getFirebaseAuth(), email);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ ...state, login, loginWithGoogle, register, registerConductor, registerGerente, logout, sendRecovery }}>
+    <AuthContext.Provider value={{ ...state, login, loginWithGoogle, register, registerConductor, registerGerente, refreshProfile, logout, sendRecovery }}>
       {children}
     </AuthContext.Provider>
   );

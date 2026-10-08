@@ -7,6 +7,10 @@ import type { EstadoViaje } from "./types-admin";
  * del estado (ver `.status.<ESTADO>` en globals.css).
  */
 export const ESTADO_LABEL: Record<EstadoViaje, string> = {
+  ASIGNADO: "ASIGNADO",
+  CONFIRMADO: "CONFIRMADO",
+  RECHAZADO: "RECHAZADO",
+  VENCIDO: "VENCIDO",
   BUSCANDO_CONDUCTOR: "BUSCANDO",
   RESERVADO_POR_EMPRESA: "RESERVADO",
   CONDUCTOR_ASIGNADO: "ASIGNADO",
@@ -23,7 +27,11 @@ export const ESTADO_LABEL: Record<EstadoViaje, string> = {
  * como una acción en curso y no como una etiqueta.
  */
 export const ESTADO_LABEL_ACTIVO: Record<EstadoViaje, string> = {
-  BUSCANDO_CONDUCTOR: "Buscando fletero",
+  ASIGNADO: "Esperando confirmación del chofer",
+  CONFIRMADO: "Confirmado por el chofer",
+  RECHAZADO: "Rechazado por el chofer",
+  VENCIDO: "Vencido",
+  BUSCANDO_CONDUCTOR: "Buscando chofer",
   RESERVADO_POR_EMPRESA: "Reservado por la empresa",
   CONDUCTOR_ASIGNADO: "Conductor asignado",
   EN_CAMINO_A_ORIGEN: "En camino al origen",
@@ -35,7 +43,12 @@ export const ESTADO_LABEL_ACTIVO: Record<EstadoViaje, string> = {
 };
 
 /** Estados en los que el viaje ya no admite transiciones. */
-export const ESTADOS_TERMINALES: EstadoViaje[] = ["FINALIZADO", "CANCELADO"];
+export const ESTADOS_TERMINALES: EstadoViaje[] = [
+  "FINALIZADO",
+  "CANCELADO",
+  "RECHAZADO",
+  "VENCIDO",
+];
 
 /** Estados en los que el viaje está físicamente en curso (hay GPS y tracking). */
 export const ESTADOS_EN_CURSO: EstadoViaje[] = [
@@ -50,6 +63,8 @@ export const ESTADOS_EN_CURSO: EstadoViaje[] = [
  * son "en curso": un viaje aceptado para el jueves no se sigue en vivo el lunes.
  */
 export const ESTADOS_PROXIMOS: EstadoViaje[] = [
+  "ASIGNADO",
+  "CONFIRMADO",
   "RESERVADO_POR_EMPRESA",
   "CONDUCTOR_ASIGNADO",
 ];

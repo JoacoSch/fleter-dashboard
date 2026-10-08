@@ -42,7 +42,7 @@ export default function ClienteShell({
   const { profile, logout } = useAuth();
   const nombre = profile?.nombre ?? user.nombre;
   const apellido = profile?.apellido ?? user.apellido;
-  const empresa = profile?.empresa ?? "";
+  const empresa = profile?.organizacion?.nombre ?? user.organizacion?.nombre ?? "";
 
   const pathname = usePathname();
   const router = useRouter();

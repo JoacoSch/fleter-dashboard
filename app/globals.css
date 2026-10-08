@@ -1850,6 +1850,10 @@ html[data-theme="dark"] { color-scheme: dark; }
 .status.EN_CAMINO_A_ORIGEN { background: var(--info-soft); color: var(--info); }
 .status.CARGANDO           { background: var(--accent-soft); color: var(--accent-ink); }
 .status.DESCARGANDO        { background: var(--accent-soft); color: var(--accent-ink); }
+.status.ASIGNADO           { background: var(--warn-soft); color: var(--warn); }
+.status.CONFIRMADO         { background: var(--info-soft); color: var(--info); }
+.status.RECHAZADO          { background: var(--err-soft);  color: var(--err); }
+.status.VENCIDO            { background: var(--err-soft);  color: var(--err); }
 
 /* Badge de rol */
 .admin-rol {

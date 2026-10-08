@@ -16,8 +16,6 @@ export default function RegistroPage() {
     apellido: "",
     dni: "",
     email: "",
-    empresa: "",
-    cuit: "",
     password: "",
   });
   const [error, setError] = useState("");
@@ -52,7 +50,7 @@ export default function RegistroPage() {
           <button type="button" className="option-card" onClick={() => setPerfil("pyme")}>
             <span className="option-card__icon"><Building2 size={22} /></span>
             <span className="option-card__title">Soy una PyME</span>
-            <span className="option-card__desc">Pido fletes, sigo mis envíos y veo cuánto gasto por mes.</span>
+            <span className="option-card__desc">Registro mis choferes, les asigno viajes y sigo cada envío.</span>
           </button>
           <Link href="/registro/conductor" className="option-card">
             <span className="option-card__icon"><Truck size={22} /></span>
@@ -80,7 +78,7 @@ export default function RegistroPage() {
         <ArrowLeft size={14} /> Cambiar perfil
       </button>
       <h1 className="auth-title">Cuenta para tu PyME</h1>
-      <p className="auth-subtitle">Con esto ya podés pedir tu primer flete.</p>
+      <p className="auth-subtitle">Después de entrar, creás tu PyME o te sumás con un código de invitación.</p>
 
       <form onSubmit={handleSubmit}>
         <section className="form-section">
@@ -97,20 +95,6 @@ export default function RegistroPage() {
             <div className="field">
               <label htmlFor="dni">DNI</label>
               <input id="dni" type="text" inputMode="numeric" placeholder="12345678" value={form.dni} onChange={set("dni")} required minLength={7} maxLength={9} pattern="\d{7,9}" />
-            </div>
-          </div>
-        </section>
-
-        <section className="form-section">
-          <p className="form-section__title">Empresa</p>
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="empresa">Razón social</label>
-              <input id="empresa" type="text" placeholder="Mi PyME S.A." value={form.empresa} onChange={set("empresa")} required autoComplete="organization" />
-            </div>
-            <div className="field">
-              <label htmlFor="cuit">CUIT</label>
-              <input id="cuit" type="text" placeholder="30-12345678-9" value={form.cuit} onChange={set("cuit")} required />
             </div>
           </div>
         </section>

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { homeForRole, type Rol } from "./roles";
+import type { OrganizacionResumen } from "./types-pyme";
 
 const API_URL =
   process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
@@ -21,6 +22,10 @@ export interface SessionUser {
   dni?: string;
   rol: Rol;
   fecha_registro?: string;
+  /** CLIENTE: su PyME activa; `null` = huérfano. */
+  organizacion?: OrganizacionResumen | null;
+  /** CONDUCTOR: PyMEs vinculadas. */
+  organizaciones?: { id_organizacion: number; nombre: string }[];
 }
 
 const MOCK_SESSION: SessionUser = {
@@ -32,6 +37,12 @@ const MOCK_SESSION: SessionUser = {
   dni: "30123456",
   rol: MOCK_ROLE,
   fecha_registro: "2026-01-15T00:00:00.000Z",
+  organizacion:
+    MOCK_ROLE === "CLIENTE"
+      ? { id_organizacion: 1, nombre: "PyME Demo S.A.", estado: "TRIAL", rol: "RESPONSABLE" }
+      : undefined,
+  organizaciones:
+    MOCK_ROLE === "CONDUCTOR" ? [{ id_organizacion: 1, nombre: "PyME Demo S.A." }] : undefined,
 };
 
 /**
@@ -73,4 +84,14 @@ export async function requireRole(allow: Rol): Promise<SessionUser> {
   if (!session) redirect("/login");
   if (session.rol !== allow) redirect(homeForRole(session.rol));
   return session;
+}
+
+/**
+ * Guard del panel de la PyME: además del rol, exige tener una PyME activa.
+ * Un CLIENTE huérfano va a `/onboarding` (crear una PyME o canjear un código).
+ */
+export async function requirePyme(): Promise<SessionUser & { organizacion: OrganizacionResumen }> {
+  const session = await requireRole("CLIENTE");
+  if (!session.organizacion) redirect("/onboarding");
+  return session as SessionUser & { organizacion: OrganizacionResumen };
 }

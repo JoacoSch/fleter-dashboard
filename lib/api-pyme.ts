@@ -1,0 +1,44 @@
+import { api } from "./api";
+import type {
+  CanjeChofer,
+  CanjeCliente,
+  Chofer,
+  GrupoViajePyme,
+  InvitacionCreada,
+  InvitacionPendiente,
+  Miembro,
+  Organizacion,
+  OrganizacionDeChofer,
+  TipoInvitacion,
+  ViajePyme,
+} from "./types-pyme";
+
+/** Cliente tipado del modelo nuevo. Cada función es un endpoint del contrato. */
+export const apiPyme = {
+  crearOrganizacion: (b: { nombre: string; cuit: string; razon_social?: string; direccion?: string }) =>
+    api.post<Organizacion>("/api/organizaciones", b),
+  organizacion: (id: number) => api.get<Organizacion>(`/api/organizaciones/${id}`),
+  editarOrganizacion: (id: number, b: Partial<Pick<Organizacion, "nombre" | "cuit" | "razon_social" | "direccion">>) =>
+    api.put<Organizacion>(`/api/organizaciones/${id}`, b),
+  miembros: (id: number) => api.get<Miembro[]>(`/api/organizaciones/${id}/miembros`),
+  invitaciones: (id: number) => api.get<InvitacionPendiente[]>(`/api/organizaciones/${id}/invitaciones`),
+  crearInvitacion: (id: number, tipo: TipoInvitacion) =>
+    api.post<InvitacionCreada>(`/api/organizaciones/${id}/invitaciones`, { tipo }),
+  revocarInvitacion: (id: number, idInv: number) =>
+    api.delete<{ mensaje: string; id_invitacion: number }>(`/api/organizaciones/${id}/invitaciones/${idInv}`),
+  canjear: (codigo: string) =>
+    api.post<CanjeCliente | CanjeChofer>("/api/invitaciones/canjear", { codigo }),
+  choferes: (id: number) => api.get<Chofer[]>(`/api/organizaciones/${id}/choferes`),
+  desvincularChofer: (id: number, idConductor: number) =>
+    api.delete<{ mensaje: string; id_conductor: number; viajes_cancelados: number[] }>(
+      `/api/organizaciones/${id}/choferes/${idConductor}`
+    ),
+  viajes: (id: number, filtro?: { grupo?: GrupoViajePyme; estado?: string }) => {
+    const q = new URLSearchParams();
+    if (filtro?.grupo) q.set("grupo", filtro.grupo);
+    else if (filtro?.estado) q.set("estado", filtro.estado);
+    const qs = q.toString();
+    return api.get<ViajePyme[]>(`/api/organizaciones/${id}/viajes${qs ? `?${qs}` : ""}`);
+  },
+  misOrganizacionesChofer: () => api.get<OrganizacionDeChofer[]>("/api/choferes/mis-organizaciones"),
+};

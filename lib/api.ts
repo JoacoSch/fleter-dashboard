@@ -2,6 +2,7 @@
 
 import { getAuthToken } from "./firebase";
 import { gerenteMock } from "./mocks-gerente";
+import { esRutaPymeMock, pymeMock } from "./mocks-pyme";
 import { BASE_URL, MOCK } from "./config";
 import type { Rol } from "./roles";
 
@@ -719,6 +720,20 @@ async function apiFetch<T>(
       if (result !== undefined) {
         await new Promise((r) => setTimeout(r, 300));
         return result as T;
+      }
+    }
+
+    if (esRutaPymeMock(path)) {
+      const body = options.body ? JSON.parse(options.body as string) : undefined;
+      try {
+        const result = pymeMock(path, options.method ?? "GET", body);
+        if (result !== undefined) {
+          await new Promise((r) => setTimeout(r, 300));
+          return result as T;
+        }
+      } catch (e) {
+        const status = (e as { status?: number }).status ?? 400;
+        throw new ApiError((e as Error).message, status);
       }
     }
 
