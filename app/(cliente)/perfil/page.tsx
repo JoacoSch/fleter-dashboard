@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { api } from "@/lib/api";
 
 interface PerfilData {
@@ -9,9 +10,7 @@ interface PerfilData {
   email: string;
   dni?: string;
   telefono?: string;
-  empresa?: string;
-  cuit?: string;
-  direccion?: string;
+  organizacion?: { nombre: string; rol: "RESPONSABLE" | "MIEMBRO" } | null;
   fecha_registro?: string;
   rol: string;
 }
@@ -92,9 +91,6 @@ export default function PerfilPage() {
         nombre: draft.nombre,
         apellido: draft.apellido,
         telefono: draft.telefono,
-        empresa: draft.empresa,
-        cuit: draft.cuit,
-        direccion: draft.direccion,
       });
       setPerfil(updated);
       setDraft(updated);
@@ -156,26 +152,19 @@ export default function PerfilPage() {
             )}
           </div>
 
-          {/* Datos de empresa */}
+          {/* PyME: los datos se editan en /equipo (modelo nuevo) */}
           <div className="card">
-            <p className="metric__label card-section-label">Empresa</p>
-            {editing ? (
-              <div className="perfil-grid perfil-grid--edit">
-                <Field label="Empresa" name="empresa" value={draft.empresa ?? ""} onChange={handleChange} />
-                <Field label="CUIT" name="cuit" value={draft.cuit ?? ""} onChange={handleChange} />
-                <div className="perfil-full">
-                  <Field label="Dirección" name="direccion" value={draft.direccion ?? ""} onChange={handleChange} />
-                </div>
-              </div>
-            ) : (
-              <div className="perfil-grid">
-                <Row label="Empresa" value={perfil.empresa} />
-                <Row label="CUIT" value={perfil.cuit} />
-                <div className="perfil-full">
-                  <Row label="Dirección" value={perfil.direccion} />
-                </div>
-              </div>
-            )}
+            <p className="metric__label card-section-label">PyME</p>
+            <div className="perfil-grid">
+              <Row label="PyME" value={perfil.organizacion?.nombre} />
+              <Row
+                label="Tu rol"
+                value={perfil.organizacion ? (perfil.organizacion.rol === "RESPONSABLE" ? "Responsable" : "Miembro") : undefined}
+              />
+            </div>
+            <p className="note" style={{ marginTop: 16 }}>
+              Los datos de la PyME y su equipo se administran en <Link href="/equipo">Equipo</Link>.
+            </p>
           </div>
 
           {/* Cuenta */}

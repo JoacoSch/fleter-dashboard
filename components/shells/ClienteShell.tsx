@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/lib/api";
 import { formatARS, fmtDate } from "@/lib/utils";
 import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
-import { BarChart2, ClipboardList, Truck, FileText, User, LogOut } from "lucide-react";
+import { BarChart2, ClipboardList, Truck, FileText, User, LogOut, Users, IdCard } from "lucide-react";
 import TemaToggle from "@/components/TemaToggle";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth-server";
@@ -117,6 +117,8 @@ export default function ClienteShell({
               disabled: activeViajes.length === 0,
             },
             { href: "/facturacion", label: "Facturación",  Icon: FileText,      suffix: undefined as string | undefined, disabled: false },
+            { href: "/choferes",    label: "Choferes",     Icon: IdCard,        suffix: undefined as string | undefined, disabled: false },
+            { href: "/equipo",      label: "Equipo",       Icon: Users,         suffix: undefined as string | undefined, disabled: false },
           ].map(({ href, label, Icon, suffix, disabled }) => {
             const isActive = pathname === href || (label === "En curso" && pathname === "/viaje-activo");
             const showBadge = href === "/viajes" && totalViajes > 0;

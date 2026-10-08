@@ -9,6 +9,7 @@ import type {
   Miembro,
   Organizacion,
   OrganizacionDeChofer,
+  RolOrganizacion,
   TipoInvitacion,
   ViajePyme,
 } from "./types-pyme";
@@ -21,6 +22,15 @@ export const apiPyme = {
   editarOrganizacion: (id: number, b: Partial<Pick<Organizacion, "nombre" | "cuit" | "razon_social" | "direccion">>) =>
     api.put<Organizacion>(`/api/organizaciones/${id}`, b),
   miembros: (id: number) => api.get<Miembro[]>(`/api/organizaciones/${id}/miembros`),
+  cambiarRol: (id: number, idUsuario: number, rol: RolOrganizacion) =>
+    api.put<{ mensaje: string; id_usuario: number; rol: RolOrganizacion }>(
+      `/api/organizaciones/${id}/miembros/${idUsuario}/rol`,
+      { rol }
+    ),
+  eliminarMiembro: (id: number, idUsuario: number) =>
+    api.delete<{ mensaje: string; id_usuario: number }>(`/api/organizaciones/${id}/miembros/${idUsuario}`),
+  salir: (id: number) =>
+    api.post<{ mensaje: string; id_organizacion: number }>(`/api/organizaciones/${id}/salir`, {}),
   invitaciones: (id: number) => api.get<InvitacionPendiente[]>(`/api/organizaciones/${id}/invitaciones`),
   crearInvitacion: (id: number, tipo: TipoInvitacion) =>
     api.post<InvitacionCreada>(`/api/organizaciones/${id}/invitaciones`, { tipo }),

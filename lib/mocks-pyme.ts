@@ -61,18 +61,73 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
       organizacion: { id_organizacion: 1, nombre: ORG.nombre, estado: ORG.estado, rol: "MIEMBRO" },
     };
   }
+  if (p === "/api/organizaciones/1" && method === "PUT") {
+    Object.assign(ORG, body, { actualizado_en: new Date().toISOString() });
+    return ORG;
+  }
   if (p === "/api/organizaciones/1") return ORG;
   if (p === "/api/organizaciones/1/miembros") return MIEMBROS;
+  const rol = p.match(/^\/api\/organizaciones\/1\/miembros\/(\d+)\/rol$/);
+  if (rol && method === "PUT") {
+    const m = MIEMBROS.find((x) => x.id_usuario === Number(rol[1]));
+    const nuevo = (body as { rol: Miembro["rol"] }).rol;
+    if (!m) throw Object.assign(new Error("Miembro no encontrado"), { status: 404 });
+    if (m.rol === "RESPONSABLE" && nuevo === "MIEMBRO" && MIEMBROS.filter((x) => x.rol === "RESPONSABLE").length === 1) {
+      throw Object.assign(
+        new Error("La PyME tiene que tener al menos un responsable activo: promove a otro miembro antes"),
+        { status: 409 }
+      );
+    }
+    m.rol = nuevo;
+    return { mensaje: "Rol actualizado", id_usuario: m.id_usuario, rol: nuevo };
+  }
+  const baja = p.match(/^\/api\/organizaciones\/1\/miembros\/(\d+)$/);
+  if (baja && method === "DELETE") {
+    const i = MIEMBROS.findIndex((x) => x.id_usuario === Number(baja[1]));
+    if (i < 0) throw Object.assign(new Error("Miembro no encontrado"), { status: 404 });
+    if (MIEMBROS[i].rol === "RESPONSABLE" && MIEMBROS.filter((x) => x.rol === "RESPONSABLE").length === 1) {
+      throw Object.assign(
+        new Error("La PyME tiene que tener al menos un responsable activo: promove a otro miembro antes"),
+        { status: 409 }
+      );
+    }
+    const [m] = MIEMBROS.splice(i, 1);
+    return { mensaje: "Miembro eliminado", id_usuario: m.id_usuario };
+  }
+  if (p === "/api/organizaciones/1/salir" && method === "POST") {
+    return { mensaje: "Saliste de la PyME", id_organizacion: 1 };
+  }
+  const revocar = p.match(/^\/api\/organizaciones\/1\/invitaciones\/(\d+)$/);
+  if (revocar && method === "DELETE") {
+    const i = INVITACIONES.findIndex((x) => x.id_invitacion === Number(revocar[1]));
+    if (i >= 0) INVITACIONES.splice(i, 1);
+    return { mensaje: "Invitacion revocada", id_invitacion: Number(revocar[1]) };
+  }
   if (p === "/api/organizaciones/1/invitaciones" && method === "GET") return INVITACIONES;
   if (p === "/api/organizaciones/1/invitaciones" && method === "POST") {
-    const tipo = (body as { tipo: string }).tipo;
+    const tipo = (body as { tipo: "MIEMBRO" | "CHOFER" }).tipo;
+    const id = 100 + INVITACIONES.length;
+    INVITACIONES.push({
+      id_invitacion: id,
+      tipo,
+      fecha_creacion: new Date().toISOString(),
+      fecha_vencimiento: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+      creada_por: { id_usuario: 1, nombre: "Joaquín", apellido: "Test" },
+    });
     return {
-      id_invitacion: 99,
+      id_invitacion: id,
       tipo,
       codigo: "GZ32F-JNQSR",
       fecha_creacion: new Date().toISOString(),
       fecha_vencimiento: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
     };
+  }
+  const desv = p.match(/^\/api\/organizaciones\/1\/choferes\/(\d+)$/);
+  if (desv && method === "DELETE") {
+    const i = CHOFERES.findIndex((c) => c.id_conductor === Number(desv[1]));
+    if (i < 0) throw Object.assign(new Error("Chofer no encontrado"), { status: 404 });
+    CHOFERES.splice(i, 1);
+    return { mensaje: "Chofer desvinculado", id_conductor: Number(desv[1]), viajes_cancelados: [] };
   }
   if (p === "/api/organizaciones/1/choferes") return CHOFERES;
   if (p === "/api/organizaciones/1/viajes") return VIAJES;
