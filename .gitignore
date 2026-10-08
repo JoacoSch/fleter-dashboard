@@ -67,3 +67,31 @@ videos/*/AGENTS.md
 videos/*/CLAUDE.md
 # cache del dev server aislado de la landing
 .next-landing/
+
+# ── Fuera del repo: no es parte de la app (quedan en disco, no se versionan) ──
+# Documentos y fuentes de diseño / pitch / TP
+*.pdf
+*.zip
+/docs/academico/
+/docs/pitch/
+/context/prototype/
+/vercel-env/
+
+# ── Cachés y archivos locales ──
+.eslintcache
+.turbo/
+.cache/
+.parcel-cache/
+*.log
+.idea/
+*.swp
+Thumbs.db
+tmp/
+.tmp/
+.thumbnails/
+.hyperframes/
+.codegraph/
+.claude/settings.local.json
+.claude/skills/
+context-*.txt
+repomix-output*

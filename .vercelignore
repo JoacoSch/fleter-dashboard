@@ -13,3 +13,9 @@ test-results
 playwright-report
 docs/academico
 *.pdf
+*.zip
+docs/pitch
+context/prototype
+vercel-env
+.claude
+.codegraph
