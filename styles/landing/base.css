@@ -131,12 +131,11 @@ body:has(.lp) { background: #0b0a08; }
 @media (max-width: 900px) { .lp-nav__links { display: none; } }
 @media (max-width: 420px) { .lp-nav__login { display: none; } }
 
-/* ── Cierre / footer / contacto ─────────────────── */
+/* ── Cierre / footer (la página /contacto vive en contact.css) ─────────────────── */
 .lp-footer { border-top: 1px solid var(--lp-line); padding-block: 36px; background: var(--lp-bg); }
 .lp-footer__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 32px; }
 .lp-footer nav { display: flex; gap: 22px; font-size: 14px; font-weight: 600; color: var(--lp-fg-2); }
 @media (hover: hover) { .lp-footer nav a:hover { color: var(--lp-orange-hi); } }
-.lp-contact { min-height: 100svh; display: grid; align-content: center; justify-items: start; gap: 24px; padding: 120px var(--lp-pad); max-width: 1280px; margin: 0 auto; }
 
 @media (prefers-reduced-motion: reduce) {
   .lp *, .lp *::before, .lp *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }

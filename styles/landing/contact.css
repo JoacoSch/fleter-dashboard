@@ -1,0 +1,49 @@
+/* ── /contacto: intro + formulario (maqueta) ─────────────────────────────── */
+.lp-contact {
+  min-height: 100svh; display: grid; align-content: center;
+  padding: calc(var(--lp-nav-h) + 48px) var(--lp-pad) 96px; max-width: 1280px; margin: 0 auto;
+}
+.lp-contact__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: clamp(36px, 7vw, 112px); align-items: center; }
+.lp-contact__intro { display: grid; gap: 22px; justify-items: start; }
+.lp-contact h1 { font-size: clamp(38px, 5.4vw, 76px); max-width: 12ch; }
+
+.lp-contact__mail { display: grid; gap: 6px; padding: 16px 0 4px; border-top: 1px solid var(--lp-line); width: min(100%, 420px); }
+.lp-contact__mail span { font-family: var(--font-accent); font-weight: 600; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--lp-fg-3); }
+.lp-contact__mail a { font-size: clamp(17px, 1.9vw, 22px); color: var(--lp-fg); width: fit-content; border-bottom: 1px solid var(--lp-line-2); padding-bottom: 2px; transition: color 160ms ease, border-color 160ms ease; overflow-wrap: anywhere; }
+@media (hover: hover) { .lp-contact__mail a:hover { color: var(--lp-orange-hi); border-color: var(--lp-orange); } }
+
+/* Formulario */
+.lp-form {
+  display: grid; gap: 20px; padding: clamp(24px, 3vw, 40px); border-radius: 26px;
+  background: linear-gradient(135deg, var(--lp-panel), #100e0b); border: 1px solid var(--lp-line);
+  box-shadow: 0 40px 90px -50px rgba(0, 0, 0, 0.8);
+}
+.lp-field { display: grid; gap: 8px; }
+.lp-field label { font-family: var(--font-accent); font-weight: 600; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--lp-fg-2); }
+.lp-field input, .lp-field textarea {
+  width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--lp-line-2); background: #0f0d0a;
+  color: var(--lp-fg); font: inherit; font-size: 16px; line-height: 1.4; /* 16px: iOS no hace zoom al enfocar */
+  transition: border-color 160ms ease, box-shadow 200ms var(--ease-out), background-color 160ms ease;
+}
+.lp-field textarea { min-height: 148px; resize: vertical; }
+.lp-field ::placeholder { color: var(--lp-fg-3); }
+@media (hover: hover) { .lp-field input:hover, .lp-field textarea:hover { border-color: rgba(250, 247, 241, 0.4); } }
+.lp-field input:focus, .lp-field textarea:focus { outline: none; border-color: var(--lp-orange); box-shadow: 0 0 0 3px rgba(232, 93, 42, 0.22); background: #130f0b; }
+.lp-field input:user-invalid, .lp-field textarea:user-invalid { border-color: #d9534f; }
+
+.lp-form__submit { justify-self: start; cursor: pointer; font-family: inherit; }
+/* `.lp button { background: none }` (base.css) le gana a `.lp-btn`: se repone el relleno de marca en <button>. */
+.lp button.lp-btn { background: var(--lp-orange); color: var(--lp-ink); }
+@media (hover: hover) and (pointer: fine) { .lp button.lp-btn:hover { background: var(--lp-orange-hi); } }
+.lp-notice {
+  padding: 14px 16px; border-radius: 12px; border-left: 3px solid var(--lp-orange);
+  background: rgba(232, 93, 42, 0.08); color: var(--lp-fg-2); font-size: 15px; line-height: 1.5;
+  animation: lp-fade 420ms var(--ease-out) both;
+}
+
+@media (max-width: 900px) {
+  .lp-contact { padding-top: calc(var(--lp-nav-h) + 24px); align-content: start; }
+  .lp-contact__grid { grid-template-columns: 1fr; gap: 36px; }
+  .lp-contact h1 { max-width: none; }
+  .lp-form__submit { justify-self: stretch; justify-content: center; }
+}
