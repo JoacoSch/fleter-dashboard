@@ -65,3 +65,5 @@ videos/*/renders/
 videos/*/snapshots/
 videos/*/AGENTS.md
 videos/*/CLAUDE.md
+# cache del dev server aislado de la landing
+.next-landing/

@@ -3,6 +3,7 @@ node_modules
 .next
 .next-e2e
 .next-verify-*
+.next-landing
 brag-output
 *.mp4
 !public/landing/*.mp4
