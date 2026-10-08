@@ -1,5 +1,6 @@
 import Link from "next/link";
-import ContactForm, { CONTACT_EMAIL } from "@/components/landing/sections/ContactForm";
+import ContactForm from "@/components/landing/sections/ContactForm";
+import { CONTACT_EMAIL } from "@/lib/contacto";
 
 export const metadata = {
   title: "Contacto — Fleter",

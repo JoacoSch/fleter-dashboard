@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-
-export const CONTACT_EMAIL = "contacto@fleter.com.ar";
+import { CONTACT_EMAIL } from "@/lib/contacto";
 
 /**
  * Formulario de contacto — MAQUETA. Todavía no envía nada: al enviar muestra un aviso honesto
