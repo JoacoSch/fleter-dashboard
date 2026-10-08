@@ -1,26 +1,19 @@
-"use client";
-
-import { useRef } from "react";
 import Stage from "../fx/Stage";
-import HeroCanvas from "../three/HeroCanvas";
 import EmpezarButton from "../ui/EmpezarButton";
+import HeroVideo from "./HeroVideo";
 
 /**
- * Sticky de 320vh: el scroll conduce la cámara (persecución → cenital → mapa).
- * Los textos se acomodan con --p, sin JS: ver .lp-hero__* en styles/landing.
+ * Sticky de 220vh sobre un loop de video (videos/hero-loop, HyperFrames; antes era
+ * una escena 3D). El scroll sólo acerca el fondo y hace pasar del copy a la card del
+ * viaje: todo con --p en CSS, sin JS. Ver .lp-hero__* en styles/landing/hero.css.
  */
 export default function Hero() {
-  const progress = useRef(0);
-
   return (
-    <Stage
-      className="lp-hero"
-      onProgress={(p) => {
-        progress.current = p;
-      }}
-    >
+    <Stage className="lp-hero">
       <div className="lp-hero__stick">
-        <HeroCanvas progress={progress} />
+        <div className="lp-hero__media" aria-hidden="true">
+          <HeroVideo />
+        </div>
         <div className="lp-hero__vignette" aria-hidden="true" />
 
         <div className="lp-hero__copy lp-wrap">
@@ -43,7 +36,7 @@ export default function Hero() {
           </div>
         </div>
 
-        <div className="lp-hero__map" aria-hidden="true">
+        <div className="lp-hero__trip" aria-hidden="true">
           <div className="lp-trip">
             <span className="lp-trip__dot" />
             <div>
@@ -51,6 +44,9 @@ export default function Hero() {
               <small>Burzaco → Tortuguitas · llegada 16:10</small>
             </div>
           </div>
+        </div>
+
+        <div className="lp-hero__map" aria-hidden="true">
           <p className="lp-slogan">Tu logística, de punta a punta.</p>
         </div>
 

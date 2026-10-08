@@ -1,0 +1,35 @@
+/* ── Capa de "vida": grano, progreso de scroll, brillo de cards ─────────────
+   Todo opcional y degradable: sin soporte o con reduced-motion, la página es la misma. */
+
+/* Grano de película: una sola textura estática, sin blend-mode (barato en móvil). */
+.lp::after {
+  content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0.07;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 180px 180px;
+}
+
+/* Línea de progreso en el borde del nav, conducida por el scroll (CSS puro). */
+@supports (animation-timeline: scroll()) {
+  .lp-nav::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--lp-orange);
+    transform: scaleX(0); transform-origin: left; pointer-events: none;
+    animation: lp-progress linear both; animation-timeline: scroll(root block);
+  }
+  @keyframes lp-progress { to { transform: scaleX(1); } }
+}
+
+/* Brillo naranja que sigue al cursor (CardGlow escribe --mx/--my). Sólo con mouse. */
+.lp-feature__viz, .lp-funcs__panel { --mx: 50%; --my: 50%; }
+.lp-feature__viz::before, .lp-funcs__panel::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(380px circle at var(--mx) var(--my), rgba(232, 93, 42, 0.16), transparent 62%);
+  transition: opacity 320ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lp-feature__viz:hover::before, .lp-funcs__panel:hover::before { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-nav::after { display: none; }
+  .lp-feature__viz::before, .lp-funcs__panel::before { display: none; }
+}

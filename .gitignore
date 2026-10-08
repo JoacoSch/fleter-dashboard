@@ -56,3 +56,12 @@ backend-requests.txt
 # mp4 / brag
 brag-output
 *.mp4
+# …salvo los loops de la landing (public/landing, render de videos/hero-loop)
+!public/landing/*.mp4
+# Proyecto HyperFrames del hero: sólo la fuente; sin renders ni cachés
+videos/*/.hyperframes/
+videos/*/.thumbnails/
+videos/*/renders/
+videos/*/snapshots/
+videos/*/AGENTS.md
+videos/*/CLAUDE.md

@@ -5,6 +5,8 @@ node_modules
 .next-verify-*
 brag-output
 *.mp4
+!public/landing/*.mp4
+videos
 fleter-mobile-master
 test-results
 playwright-report

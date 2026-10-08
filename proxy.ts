@@ -31,9 +31,9 @@ export default function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Los archivos estáticos (íconos, imagen social, /logo/*) no llevan sesión:
+  // Los archivos estáticos (íconos, imagen social, /logo/*, video del hero) no llevan sesión:
   // sin esto el navegador y los scrapers de redes reciben un 307 al login.
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|webm)$).*)",
   ],
 };

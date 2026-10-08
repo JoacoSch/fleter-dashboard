@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1920, height=1080">
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      /* Fleter · hero loop — "mapa vivo". Sin texto: los chips son HTML en la página.
+         Paleta de la marca: negro cálido, un solo naranja, crema. Loop exacto de 12 s. */
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0b0a08; }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0b0a08; }
+      .clip { position: absolute; inset: 0; }
+
+      .glow {
+        position: absolute; inset: 0;
+        background:
+          radial-gradient(60% 45% at 62% 18%, rgba(232, 93, 42, 0.20), transparent 70%),
+          radial-gradient(40% 30% at 20% 90%, rgba(232, 93, 42, 0.07), transparent 70%);
+      }
+      .stage { position: absolute; left: 50%; top: 56%; width: 0; height: 0; perspective: 1700px; }
+      #map { position: absolute; left: -2200px; top: -1500px; width: 4400px; height: 3000px; display: block; }
+
+      .sweep {
+        position: absolute; top: -20%; left: 0; width: 520px; height: 140%;
+        background: linear-gradient(90deg, transparent, rgba(232, 93, 42, 0.10), transparent);
+        transform-origin: center;
+      }
+      .dust { position: absolute; inset: 0; }
+      .dust i { position: absolute; display: block; width: 3px; height: 3px; border-radius: 50%; background: #faf7f1; }
+
+      .haze { position: absolute; inset: 0 0 auto 0; height: 46%; background: linear-gradient(180deg, #0b0a08 0%, rgba(11, 10, 8, 0.85) 30%, rgba(11, 10, 8, 0) 100%); }
+      .vig {
+        position: absolute; inset: 0;
+        background:
+          radial-gradient(120% 95% at 55% 55%, transparent 55%, rgba(11, 10, 8, 0.85) 100%),
+          linear-gradient(0deg, rgba(11, 10, 8, 0.75), transparent 28%);
+      }
+    </style>
+  </head>
+  <body>
+    <div data-hf-id="hf-9hlr" id="root" data-composition-id="main" data-start="0" data-duration="12" data-width="1920" data-height="1080">
+      <div data-hf-id="hf-620t" id="scene" class="clip" data-start="0" data-duration="12">
+        <div data-hf-id="hf-2s7n" class="glow"></div>
+        <div data-hf-id="hf-tan6" class="stage">
+          <svg data-hf-id="hf-i860" id="map" viewBox="0 0 4400 3000" xmlns="http://www.w3.org/2000/svg">
+            <defs data-hf-id="hf-mh0t">
+              <lineargradient data-hf-id="hf-ycxf" id="beam" x1="0" y1="0" x2="1" y2="0">
+                <stop data-hf-id="hf-660x" offset="0" stop-color="#ffb28a" stop-opacity="0.85" />
+                <stop data-hf-id="hf-i619" offset="1" stop-color="#e85d2a" stop-opacity="0" />
+              </lineargradient>
+            </defs>
+            <g data-hf-id="hf-05gx" id="blocks" />
+            <g data-hf-id="hf-4iyd" id="routes" />
+            <g data-hf-id="hf-p6u0" id="trails" />
+            <g data-hf-id="hf-lx9q" id="nodes" />
+            <g data-hf-id="hf-cmyj" id="trucks" />
+          </svg>
+        </div>
+        <div data-hf-id="hf-jkn1" class="sweep" id="sweep" data-layout-allow-overflow=""></div>
+        <div data-hf-id="hf-1rey" class="dust" id="dust"></div>
+        <div data-hf-id="hf-k3by" class="haze"></div>
+        <div data-hf-id="hf-e4a6" class="vig"></div>
+      </div>
+    </div>
+
+    <script>
+      const SVGNS = "http://www.w3.org/2000/svg";
+      const DUR = 12;
+      const ORANGE = "#e85d2a";
+      const CREAM = "#faf7f1";
+
+      // PRNG con semilla: el render tiene que ser idéntico en cada cuadro.
+      function mulberry32(a) {
+        return function () {
+          a |= 0; a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const rnd = mulberry32(20261008);
+      const el = (name, attrs, parent) => {
+        const n = document.createElementNS(SVGNS, name);
+        for (const k in attrs) n.setAttribute(k, attrs[k]);
+        if (parent) parent.appendChild(n);
+        return n;
+      };
+
+      // ── Manzanas de la ciudad ────────────────────────────────────────────
+      const CELL = 200, COLS = 22, ROWS = 15, GAP = 40;
+      const blocks = document.getElementById("blocks");
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const lit = rnd();
+          const x = c * CELL + GAP / 2 + CELL / 2 - CELL / 2;
+          const fill = lit > 0.82 ? "rgba(232,93,42," + (0.05 + rnd() * 0.09).toFixed(3) + ")" : "#14110d";
+          el("rect", { x: x, y: r * CELL + GAP / 2, width: CELL - GAP, height: CELL - GAP, rx: 6, fill: "#14110d", stroke: "rgba(250,247,241,0.05)", "stroke-width": 1.5 }, blocks);
+          if (lit > 0.82) el("rect", { x: x, y: r * CELL + GAP / 2, width: CELL - GAP, height: CELL - GAP, rx: 6, fill: fill }, blocks);
+        }
+      }
+
+      // ── Rutas (esquinas redondeadas sobre las calles) ───────────────────
+      function roundedPath(pts, rad) {
+        let d = "M" + pts[0][0] + " " + pts[0][1];
+        for (let i = 1; i < pts.length - 1; i++) {
+          const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+          const l1 = Math.hypot(x1 - x0, y1 - y0), l2 = Math.hypot(x2 - x1, y2 - y1);
+          const rr = Math.min(rad, l1 / 2, l2 / 2);
+          const ax = x1 + ((x0 - x1) / l1) * rr, ay = y1 + ((y0 - y1) / l1) * rr;
+          const bx = x1 + ((x2 - x1) / l2) * rr, by = y1 + ((y2 - y1) / l2) * rr;
+          d += " L" + ax + " " + ay + " Q" + x1 + " " + y1 + " " + bx + " " + by;
+        }
+        const last = pts[pts.length - 1];
+        return d + " L" + last[0] + " " + last[1];
+      }
+      const OX = 600, OY = 400;
+      const ROUTES = [
+        { pts: [[200, 1800], [200, 1000], [1000, 1000], [1000, 400], [2200, 400], [2200, 200]], phase: 0.35 },
+        { pts: [[3000, 1900], [3000, 1300], [2200, 1300], [2200, 800], [1600, 800]], phase: 0.6 },
+        { pts: [[400, 200], [400, 600], [1200, 600], [1200, 1400], [2000, 1400], [2000, 2000]], phase: 0.3 },
+        { pts: [[2800, 200], [2800, 900], [1800, 900], [1800, 1700], [800, 1700]], phase: 0.8 },
+      ].map((r) => ({ ...r, pts: r.pts.map(([x, y]) => [x + OX, y + OY]) }));
+
+      const routesG = document.getElementById("routes");
+      const trailsG = document.getElementById("trails");
+      const nodesG = document.getElementById("nodes");
+      const trucksG = document.getElementById("trucks");
+
+      const tl = gsap.timeline({ paused: true });
+
+      const TRAIL_LONG = 700, TRAIL_HEAD = 170, STEP = 22;
+      ROUTES.forEach((rt, i) => {
+        const d = roundedPath(rt.pts, 70);
+        const base = el("path", { d, fill: "none", stroke: ORANGE, "stroke-opacity": 0.32, "stroke-width": 9, "stroke-linecap": "round", "stroke-linejoin": "round" }, routesG);
+        const len = base.getTotalLength();
+
+        // Muestreo del camino para el camión (posición y ángulo).
+        const sample = (a, b) => {
+          const n = Math.max(2, Math.ceil(((b - a) * len) / STEP));
+          const xs = [], ys = [], rs = [];
+          let prev = null;
+          for (let k = 0; k <= n; k++) {
+            const s = (a + ((b - a) * k) / n) * len;
+            const p = base.getPointAtLength(s);
+            const q1 = base.getPointAtLength(Math.max(0, s - 3)), q2 = base.getPointAtLength(Math.min(len, s + 3));
+            let ang = (Math.atan2(q2.y - q1.y, q2.x - q1.x) * 180) / Math.PI;
+            if (prev !== null) { while (ang - prev > 180) ang -= 360; while (ang - prev < -180) ang += 360; } // desenvuelve el ángulo
+            prev = ang;
+            xs.push(+p.x.toFixed(1)); ys.push(+p.y.toFixed(1)); rs.push(+ang.toFixed(1));
+          }
+          return { xs, ys, rs };
+        };
+
+        // Estelas: una larga y tenue, una corta y brillante que acompaña al camión.
+        const mkTrail = (L, color, op, w) => {
+          const t = el("path", { d, fill: "none", stroke: color, "stroke-opacity": op, "stroke-width": w, "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-dasharray": L + " " + (len + L) }, trailsG);
+          return t;
+        };
+        const trailLong = mkTrail(TRAIL_LONG, ORANGE, 0.7, 15);
+        const trailHead = mkTrail(TRAIL_HEAD, "#ffa273", 1, 15);
+
+        // Nodo de destino + anillo de ping.
+        const end = rt.pts[rt.pts.length - 1];
+        const start = rt.pts[0];
+        el("rect", { x: start[0] - 18, y: start[1] - 18, width: 36, height: 36, rx: 8, fill: "none", stroke: CREAM, "stroke-opacity": 0.35, "stroke-width": 3 }, nodesG);
+        el("circle", { cx: end[0], cy: end[1], r: 22, fill: ORANGE }, nodesG);
+        el("circle", { cx: end[0], cy: end[1], r: 30, fill: "none", stroke: ORANGE, "stroke-opacity": 0.45, "stroke-width": 3 }, nodesG);
+        const ring = el("circle", { cx: end[0], cy: end[1], r: 20, fill: "none", stroke: ORANGE, "stroke-width": 5, opacity: 0 }, nodesG);
+
+        // Camión visto desde arriba (frente hacia +x).
+        const truck = el("g", { opacity: 1 }, trucksG);
+        gsap.set(truck, { scale: 2.3 });
+        el("polygon", { points: "30,-7 30,7 190,52 190,-52", fill: "url(#beam)", opacity: 0.6 }, truck);
+        el("rect", { x: -44, y: -13, width: 54, height: 26, rx: 5, fill: CREAM }, truck);
+        el("rect", { x: 12, y: -13, width: 26, height: 26, rx: 6, fill: ORANGE }, truck);
+        el("rect", { x: 30, y: -9, width: 6, height: 18, rx: 2, fill: "#141310", opacity: 0.55 }, truck);
+
+        // Dos tramos para cerrar el loop: [phase→1] y [0→phase]. El camión se desvanece
+        // al llegar y reaparece al inicio, así el cuadro 0 y el 12 son idénticos.
+        const FADE = 0.5;
+        const legs = [
+          { a: rt.phase, b: 1, t0: 0 },
+          { a: 0, b: rt.phase, t0: (1 - rt.phase) * DUR },
+        ];
+        legs.forEach((leg, idx) => {
+          const T = (leg.b - leg.a) * DUR;
+          const sm = sample(leg.a, leg.b);
+          tl.set(truck, { x: sm.xs[0], y: sm.ys[0], rotation: sm.rs[0] }, leg.t0);
+          tl.to(truck, { keyframes: { x: sm.xs.slice(1), y: sm.ys.slice(1), rotation: sm.rs.slice(1), easeEach: "none" }, duration: T, ease: "none" }, leg.t0);
+          const o1 = (L, a) => L - a * len, o2 = (L, b) => L - b * len;
+          [[trailLong, TRAIL_LONG], [trailHead, TRAIL_HEAD]].forEach(([tr, L]) => {
+            tl.fromTo(tr, { attr: { "stroke-dashoffset": o1(L, leg.a) } }, { attr: { "stroke-dashoffset": o2(L, leg.b) }, duration: T, ease: "none" }, leg.t0);
+          });
+          // Entrada / salida (sólo donde hay corte).
+          if (idx === 1) {
+            [truck, trailLong, trailHead].forEach((n) => tl.fromTo(n, { opacity: 0 }, { opacity: 1, duration: FADE, ease: "power1.out" }, leg.t0));
+          } else {
+            [truck, trailLong, trailHead].forEach((n) => tl.set(n, { opacity: 1 }, 0));
+            [truck, trailLong, trailHead].forEach((n) => tl.to(n, { opacity: 0, duration: FADE, ease: "power1.in" }, T - FADE));
+          }
+        });
+
+        // Ping al llegar.
+        const tArr = (1 - rt.phase) * DUR;
+        tl.fromTo(ring, { attr: { r: 18 }, opacity: 0.9 }, { attr: { r: 130 }, opacity: 0, duration: 2.4, ease: "power2.out" }, tArr - 0.2);
+      });
+
+      // ── Cámara: deriva suave que vuelve al punto de partida ─────────────
+      const map = document.getElementById("map");
+      gsap.set(map, { rotationX: 62, rotationZ: -24, scale: 1.0, x: 0, y: 0, transformOrigin: "50% 50%" });
+      tl.to(map, { x: -170, y: 90, rotationZ: -21, duration: DUR / 2, ease: "sine.inOut" }, 0);
+      tl.to(map, { x: 0, y: 0, rotationZ: -24, duration: DUR / 2, ease: "sine.inOut" }, DUR / 2);
+
+      // ── Barrido de luz: cruza una vez por loop, fuera de cuadro en ambos extremos ──
+      const sweep = document.getElementById("sweep");
+      gsap.set(sweep, { rotation: 18 });
+      tl.fromTo(sweep, { x: -700 }, { x: 2500, duration: DUR, ease: "none" }, 0);
+
+      // ── Polvo: partículas con semilla que oscilan y vuelven a su lugar ─────
+      const dust = document.getElementById("dust");
+      for (let k = 0; k < 46; k++) {
+        const s = document.createElement("i");
+        const sz = 2 + rnd() * 3;
+        s.style.left = (rnd() * 100).toFixed(2) + "%";
+        s.style.top = (rnd() * 100).toFixed(2) + "%";
+        s.style.width = s.style.height = sz.toFixed(1) + "px";
+        s.style.opacity = (0.08 + rnd() * 0.2).toFixed(2);
+        dust.appendChild(s);
+        const dy = -(30 + rnd() * 70), dx = (rnd() - 0.5) * 60;
+        tl.to(s, { x: dx, y: dy, duration: DUR / 2, ease: "sine.inOut" }, 0);
+        tl.to(s, { x: 0, y: 0, duration: DUR / 2, ease: "sine.inOut" }, DUR / 2);
+      }
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

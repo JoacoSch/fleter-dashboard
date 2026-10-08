@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Nav from "@/components/landing/sections/Nav";
 import SmoothScroll from "@/components/landing/fx/SmoothScroll";
 import RevealObserver from "@/components/landing/fx/RevealObserver";
+import CardGlow from "@/components/landing/fx/CardGlow";
 import "@/styles/landing/landing.css";
 
 export const metadata: Metadata = {
@@ -20,6 +21,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
     <div className="lp" id="top">
       <SmoothScroll />
       <RevealObserver />
+      <CardGlow />
       <Nav />
       <main>{children}</main>
     </div>
