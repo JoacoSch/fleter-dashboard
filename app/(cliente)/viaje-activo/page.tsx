@@ -5,38 +5,32 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useViajeActivo } from "@/hooks/useViajeActivo";
 import type { ViajeFinalizadoPayload } from "@/hooks/useViajeActivo";
-import { api } from "@/lib/api";
+import { apiPyme } from "@/lib/api-pyme";
+import { useOrganizacion } from "@/hooks/useOrganizacion";
+import type { ViajePyme } from "@/lib/types-pyme";
 import { formatARS } from "@/lib/utils";
 import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
-import { ChevronLeft, Star, Truck, AlertTriangle, Package } from "lucide-react";
+import { ChevronLeft, Truck, AlertTriangle, Package } from "lucide-react";
 import MapaRuta from "@/components/MapaRuta";
 import ContactoConductor from "@/components/ContactoConductor";
 
 const ESTADO_LABELS: Record<string, string> = ESTADO_LABEL_ACTIVO;
 
-interface ViajeListItem {
-  id_viaje: number;
-  zona: string;
-  estado: string;
-  precio_estimado: number;
-  fecha_programada: string;
-  creado_en: string;
-  paradas: { orden: number; direccion: string }[];
-  conductor: { usuario: { nombre: string; apellido: string } } | null;
-}
-
 // ── List view ────────────────────────────────────────────────────────────────
 
 function ViajeListView() {
-  const [viajes, setViajes] = useState<ViajeListItem[]>([]);
+  const { id: orgId } = useOrganizacion();
+  const [viajes, setViajes] = useState<ViajePyme[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
-    api.get<ViajeListItem[]>("/api/viajes/mis-viajes")
-      .then((data) => setViajes(data.filter((v) => esEnCurso(v.estado))))
+    if (orgId == null) return;
+    apiPyme.viajes(orgId, { grupo: "en_curso" })
+      .then(setViajes)
+      .catch(() => setViajes([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [orgId]);
 
   // Single active trip → auto-redirect (in effect to avoid setState-during-render).
   // Must run before any conditional return to keep hook order stable.
@@ -65,12 +59,12 @@ function ViajeListView() {
           <Truck size={36} className="va-empty__icon" />
           <p className="va-empty__title">No tenés viajes en curso</p>
           <p className="va-empty__text">
-            Un viaje aparece acá cuando el conductor lo inicia. Los que ya tienen conductor pero
-            todavía no arrancaron figuran como <strong>Próximo</strong> en Record, con su mapa y detalle.
+            Un viaje aparece acá cuando el chofer lo inicia en el origen. Los que están asignados o
+            confirmados pero todavía no arrancaron figuran como <strong>Próximo</strong> en Viajes, con su mapa y detalle.
           </p>
           <div className="va-empty__actions">
-            <Link href="/viajes" className="btn">Ver Record</Link>
-            <Link href="/pedir-viaje" className="btn btn--primary">Solicitar flete</Link>
+            <Link href="/viajes" className="btn">Ver viajes</Link>
+            <Link href="/pedir-viaje" className="btn btn--primary">Pedir un viaje</Link>
           </div>
         </div>
       </div>
@@ -93,10 +87,10 @@ function ViajeListView() {
       <div className="stack">
         {viajes.map((v) => {
           const destino = v.paradas.length > 0
-            ? v.paradas.reduce((m, p) => p.orden > m.orden ? p : m, v.paradas[0]).direccion
+            ? v.paradas.reduce((m, p) => p.orden > m.orden ? p : m, v.paradas[0]).direccion ?? "—"
             : "—";
           const origen = v.paradas.length > 0
-            ? v.paradas.reduce((m, p) => p.orden < m.orden ? p : m, v.paradas[0]).direccion
+            ? v.paradas.reduce((m, p) => p.orden < m.orden ? p : m, v.paradas[0]).direccion ?? "—"
             : "—";
           return (
             <Link
@@ -122,12 +116,10 @@ function ViajeListView() {
               <div className="viaje-activo-list__footer">
                 {v.conductor && (
                   <span>
-                    {v.conductor.usuario.nombre} {v.conductor.usuario.apellido}
+                    {v.conductor.nombre} {v.conductor.apellido}
                   </span>
                 )}
-                <span>
-                  {formatARS(v.precio_estimado)} est.
-                </span>
+                {v.precio_estimado != null && <span>{formatARS(v.precio_estimado)} est.</span>}
               </div>
             </Link>
           );
@@ -145,7 +137,7 @@ function FinalizadoOverlay({ data }: { data: ViajeFinalizadoPayload }) {
       <div className="card finalizado-overlay__card">
         <div className="finalizado-overlay__icon">✓</div>
         <h2>Viaje finalizado</h2>
-        <p className="finalizado-overlay__sub">El conductor completó todas las entregas</p>
+        <p className="finalizado-overlay__sub">El chofer completó todas las entregas</p>
         <div className="finalizado-overlay__cost">
           <p className="finalizado-overlay__cost-label">Costo final</p>
           <p className="finalizado-overlay__cost-value">{formatARS(data.precio_real)}</p>
@@ -172,7 +164,8 @@ function FinalizadoOverlay({ data }: { data: ViajeFinalizadoPayload }) {
 // ── Tracking view ────────────────────────────────────────────────────────────
 
 function TrackingView({ idViaje }: { idViaje: number }) {
-  const { viaje, costo, estado, ultimaPos, ruta, eta, alertas, finalizado, loading, error } = useViajeActivo(idViaje);
+  const { id: orgId } = useOrganizacion();
+  const { viaje, costo, estado, ultimaPos, ruta, eta, alertas, finalizado, cancelado, loading, error } = useViajeActivo(idViaje, orgId);
   const [panelOpen, setPanelOpen] = useState(true);
 
   if (loading) {
@@ -196,21 +189,31 @@ function TrackingView({ idViaje }: { idViaje: number }) {
 
   if (!viaje) return null;
 
-  const paradas = [...viaje.paradas].sort((a, b) => a.orden - b.orden);
+  const paradas = [...viaje.paradas]
+    .sort((a, b) => a.orden - b.orden)
+    .map((p) => ({ ...p, direccion: p.direccion ?? "Sin dirección" }));
   const paradasEntregadas = paradas.filter((p) => p.estado === "ENTREGADO").length;
   const estadoActual = estado ?? viaje.estado;
 
   // Un link viejo (o el banner de antes) puede traer un viaje que todavía no
   // arrancó. No hay nada que seguir en vivo: se manda al detalle, que tiene mapa.
   if (!finalizado && !esEnCurso(estadoActual)) {
+    const motivoFin =
+      estadoActual === "CANCELADO"
+        ? cancelado?.motivo
+          ? `Se canceló: ${cancelado.motivo}.`
+          : "El viaje fue cancelado."
+        : estadoActual === "VENCIDO"
+          ? "Se cerró la ventana de inicio sin que el chofer arrancara."
+          : null;
     return (
       <div className="viaje-activo-list viaje-activo-list--padded">
         <div className="empty-state">
           <div className="empty-state__icon"><Truck size={24} /></div>
           <p className="empty-state__title">VJ-{viaje.id_viaje} no está en curso</p>
           <p className="empty-state__text">
-            Estado: {ESTADO_LABELS[estadoActual] ?? estadoActual}. El seguimiento en vivo empieza cuando el
-            conductor inicia el viaje; mientras tanto podés ver el recorrido y los datos en el detalle.
+            Estado: {ESTADO_LABELS[estadoActual] ?? estadoActual}.{" "}
+            {motivoFin ?? "El seguimiento en vivo empieza cuando el chofer inicia el viaje; mientras tanto podés ver el recorrido y los datos en el detalle."}
           </p>
           <Link href={`/viajes/${viaje.id_viaje}`} className="btn btn--primary">Ver detalle del viaje</Link>
         </div>
@@ -238,7 +241,7 @@ function TrackingView({ idViaje }: { idViaje: number }) {
         </div>
 
         <div className="viaje-track__map-canvas">
-          <MapaRuta paradas={viaje.paradas} ultimaPos={ultimaPos} ruta={ruta} seguirConductor />
+          <MapaRuta paradas={paradas} ultimaPos={ultimaPos} ruta={ruta} seguirConductor />
         </div>
 
         {/* Floating bottom: ETA pill (el acumulado no se muestra por diseño) */}
@@ -277,20 +280,16 @@ function TrackingView({ idViaje }: { idViaje: number }) {
           {/* Conductor */}
           {viaje.conductor && (
             <div className="viaje-track__section">
-              <p className="viaje-track__section-title">Conductor</p>
+              <p className="viaje-track__section-title">Chofer</p>
               <div className="viaje-track__conductor">
                 <div className="viaje-track__conductor-avatar">
-                  {viaje.conductor.usuario.nombre[0]}{viaje.conductor.usuario.apellido[0]}
+                  {viaje.conductor.nombre[0]}{viaje.conductor.apellido[0]}
                 </div>
                 <div className="viaje-track__conductor-info">
                   <p className="viaje-track__conductor-name">
-                    {viaje.conductor.usuario.nombre} {viaje.conductor.usuario.apellido}
+                    {viaje.conductor.nombre} {viaje.conductor.apellido}
                   </p>
                   <div className="viaje-track__conductor-meta">
-                    <span className="viaje-track__rating">
-                      <Star size={11} fill="currentColor" />
-                      {viaje.conductor.calificacion_promedio.toFixed(1)}
-                    </span>
                     {viaje.vehiculo && (
                       <span>{viaje.vehiculo.tipo_vehiculo}</span>
                     )}
@@ -304,7 +303,7 @@ function TrackingView({ idViaje }: { idViaje: number }) {
                 </div>
               </div>
               {/* Antes era un `tel:` pelado: en desktop no hacía nada. */}
-              <ContactoConductor telefono={viaje.conductor.usuario.telefono} compacto />
+              <ContactoConductor telefono={viaje.conductor.telefono} compacto />
             </div>
           )}
 
@@ -394,7 +393,7 @@ function TrackingView({ idViaje }: { idViaje: number }) {
                   </div>
                 )}
                 <div className="viaje-track__desglose-total">
-                  <span>Estimado</span><span>{formatARS(viaje.precio_estimado)}</span>
+                  <span>Estimado</span><span>{viaje.precio_estimado != null ? formatARS(viaje.precio_estimado) : "—"}</span>
                 </div>
               </div>
             </div>
@@ -404,7 +403,7 @@ function TrackingView({ idViaje }: { idViaje: number }) {
           <div className="viaje-track__section viaje-track__section--eta">
             <div className="viaje-track__eta-row">
               <span>Precio estimado</span>
-              <span>{formatARS(viaje.precio_estimado)}</span>
+              <span>{viaje.precio_estimado != null ? formatARS(viaje.precio_estimado) : "—"}</span>
             </div>
             <div className="viaje-track__eta-row viaje-track__eta-row--muted">
               <span>ETA</span>

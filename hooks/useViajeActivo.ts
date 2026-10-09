@@ -3,57 +3,16 @@
 import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { api } from "@/lib/api";
+import { apiPyme } from "@/lib/api-pyme";
+import type { ViajePyme } from "@/lib/types-pyme";
 import { getAuthToken } from "@/lib/firebase";
 import { BASE_URL, MOCK } from "@/lib/config";
 
 /** Umbrales (30 / 120 min por default) los define el backend al iniciar el viaje. */
 export type Puntualidad = "A_TIEMPO" | "TARDE" | "MUY_TARDE";
 
-export interface Parada {
-  orden: number;
-  direccion: string;
-  latitud?: number;
-  longitud?: number;
-  estado: "PENDIENTE" | "ENTREGADO";
-  fecha_entrega: string | null;
-}
-
-export interface ViajeDetalle {
-  id_viaje: number;
-  zona: string;
-  precio_estimado: number;
-  precio_real: number | null;
-  descripcion: string | null;
-  estado: string;
-  fecha_programada: string;
-  /** Momento real en que se pulsó "Iniciar viaje". `null` hasta que arranca. */
-  fecha_inicio: string | null;
-  /** Llegada al origen (primer ping GPS dentro del radio). `null` hasta que llega. */
-  fecha_llegada_origen?: string | null;
-  /**
-   * Se mide en la **llegada al origen**, no al iniciar, y se calcula en el read.
-   * `null` hasta que llega, y en viajes anteriores al cambio del contrato.
-   */
-  puntualidad_inicio: Puntualidad | null;
-  /** Calculado en el read; fuente de verdad. `viaje:vencido` es sólo el aviso en vivo. */
-  vencido?: boolean;
-  creado_en: string;
-  paradas: Parada[];
-  condiciones_req: { condicion: string }[];
-  conductor: {
-    id_conductor: number;
-    calificacion_promedio: number;
-    usuario: { nombre: string; apellido: string; telefono: string };
-  } | null;
-  vehiculo: {
-    patente: string;
-    marca: string;
-    modelo: string;
-    tipo_vehiculo: string;
-    color: string;
-  } | null;
-  ruta_planeada: [number, number][] | null;
-}
+/** Viaje de la PyME tal como lo devuelve `GET /api/organizaciones/:id/viajes/:idViaje`. */
+export type ViajeDetalle = ViajePyme;
 
 /**
  * Cómo se factura, según el contrato:
@@ -83,6 +42,7 @@ export interface CostoAcumulado {
 }
 
 export interface UbicacionUpdate {
+  id_viaje?: number;
   lat: number;
   lng: number;
   timestamp: number;
@@ -103,20 +63,27 @@ export interface AlertaItem {
   timestamp: number;
 }
 
-/**
- * Payload del evento `viaje:iniciado` (room personal del cliente). Ya NO trae
- * `puntualidad_inicio`: se mide en la llegada al origen.
- */
+/** Payload de `viaje:iniciado`: el chofer arrancó en el origen (pasa a `CARGANDO`). */
 export interface ViajeIniciadoPayload {
   id_viaje: number;
-  fecha_inicio: string;
+  fecha_inicio?: string;
 }
 
-/** Payload de `viaje:vencido`: el viaje pasó su hora sin avanzar. No cambia de estado. */
+/** Payload de `viaje:vencido`: la ventana de inicio cerró (pasa a `VENCIDO`). */
 export interface ViajeVencidoPayload {
   id_viaje: number;
   estado: string;
+  estado_anterior?: string;
   fecha_programada: string;
+}
+
+/** Payload de `viaje:cancelado`. `causa`: CHOFER | ORGANIZACION | ADMIN | DESVINCULACION. */
+export interface ViajeCanceladoPayload {
+  id_viaje: number;
+  estado: "CANCELADO";
+  estado_anterior?: string;
+  causa?: string;
+  motivo?: string | null;
 }
 
 export interface ViajeFinalizadoPayload {
@@ -130,7 +97,13 @@ export interface ViajeFinalizadoPayload {
   remito_url: string;
 }
 
-export function useViajeActivo(id_viaje: number) {
+/**
+ * Seguimiento de un viaje de la PyME. El CLIENTE entra solo a la sala
+ * `organizacion:{id}` al conectarse: no hay `join:viaje`. Esa sala trae los
+ * eventos de **todos** los viajes de la PyME, así que cada handler filtra por
+ * `id_viaje`.
+ */
+export function useViajeActivo(id_viaje: number, orgId: number | null) {
   const [viaje, setViaje] = useState<ViajeDetalle | null>(null);
   const [costo, setCosto] = useState<CostoAcumulado | null>(null);
   const [estado, setEstado] = useState<string | null>(null);
@@ -149,26 +122,30 @@ export function useViajeActivo(id_viaje: number) {
   );
   const [alertas, setAlertas] = useState<AlertaItem[]>([]);
   const [finalizado, setFinalizado] = useState<ViajeFinalizadoPayload | null>(null);
+  const [cancelado, setCancelado] = useState<ViajeCanceladoPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Initial REST data (loading arranca en true desde el useState inicial)
+  // Initial REST data (loading arranca en true desde el useState inicial).
+  // `vencido` es la fuente de verdad: se lee del GET, el evento es best-effort.
   useEffect(() => {
+    if (orgId == null) return;
     Promise.all([
-      api.get<ViajeDetalle>(`/api/viajes/${id_viaje}`),
-      api.get<CostoAcumulado>(`/api/viajes/${id_viaje}/costo-acumulado`),
+      apiPyme.viaje(orgId, id_viaje),
+      // El costo acumulado sólo existe en un viaje en curso: si falla no tumba la pantalla.
+      api.get<CostoAcumulado>(`/api/organizaciones/${orgId}/viajes/${id_viaje}/costo-acumulado`).catch(() => null),
     ])
       .then(([v, c]) => {
         setViaje(v);
         setEstado(v.estado);
-        setRuta(v.ruta_planeada);
+        setRuta(v.ruta_planeada ?? null);
         setCosto(c);
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : "Error al cargar el viaje")
       )
       .finally(() => setLoading(false));
-  }, [id_viaje]);
+  }, [id_viaje, orgId]);
 
   // Socket
   useEffect(() => {
@@ -190,7 +167,7 @@ export function useViajeActivo(id_viaje: number) {
         );
       }, 5000);
 
-      // Simulate conductor GPS movement: Once → Quilmes
+      // Simulate chofer GPS movement: Once → Quilmes
       const p1 = { lat: -34.6087, lng: -58.4088 };
       const p2 = { lat: -34.7206, lng: -58.2535 };
       let step = 0;
@@ -248,8 +225,25 @@ export function useViajeActivo(id_viaje: number) {
       };
     }
 
+    if (orgId == null) return;
+
     let socket: Socket;
     let cancelled = false;
+
+    /** Los eventos de la sala traen `id_viaje`: descarta los de otros viajes de la PyME. */
+    const mio = (d: { id_viaje?: number }) => d.id_viaje === undefined || d.id_viaje === id_viaje;
+
+    async function refetch() {
+      try {
+        const v = await apiPyme.viaje(orgId!, id_viaje);
+        if (cancelled) return;
+        setViaje(v);
+        setEstado(v.estado);
+        setRuta(v.ruta_planeada ?? null);
+      } catch {
+        // best-effort: queda lo que ya se mostraba
+      }
+    }
 
     async function connect() {
       try {
@@ -261,25 +255,25 @@ export function useViajeActivo(id_viaje: number) {
           transports: ["websocket", "polling"],
         });
 
-        socket.on("connect", () => {
-          socket.emit("join:viaje", { id_viaje });
-        });
+        // Al reconectar se pudieron perder eventos (p. ej. `viaje:vencido`): se vuelve a leer.
+        socket.on("connect", () => void refetch());
 
         socket.on("mapa:actualizar", (data: UbicacionUpdate) => {
-          setUltimaPos(data);
+          if (mio(data)) setUltimaPos(data);
         });
 
-        socket.on("costo:actualizar", (data: CostoAcumulado) => {
-          setCosto(data);
+        socket.on("costo:actualizar", (data: CostoAcumulado & { id_viaje?: number }) => {
+          if (mio(data)) setCosto(data);
         });
 
         socket.on("eta:actualizar", (data: EtaUpdate) => {
-          setEta(data);
+          if (mio(data)) setEta(data);
         });
 
         socket.on(
           "ruta:recalculada",
           (data: { id_viaje: number; nueva_ruta: [number, number][]; proxima_parada_id: number; motivo: string }) => {
+            if (!mio(data)) return;
             setRuta(data.nueva_ruta);
             setAlertas((prev) => [
               {
@@ -296,6 +290,7 @@ export function useViajeActivo(id_viaje: number) {
         socket.on(
           "alerta:desvio",
           (data: { id_viaje: number; distancia_metros: number; mensaje: string }) => {
+            if (!mio(data)) return;
             setAlertas((prev) => [
               { id: `desvio-${Date.now()}`, tipo: "desvio", mensaje: data.mensaje, timestamp: Date.now() },
               ...prev,
@@ -306,6 +301,7 @@ export function useViajeActivo(id_viaje: number) {
         socket.on(
           "alerta:parada",
           (data: { id_viaje: number; minutos_detenido: number; mensaje: string }) => {
+            if (!mio(data)) return;
             setAlertas((prev) => [
               { id: `parada-${Date.now()}`, tipo: "parada", mensaje: data.mensaje, timestamp: Date.now() },
               ...prev,
@@ -313,43 +309,46 @@ export function useViajeActivo(id_viaje: number) {
           }
         );
 
-        /**
-         * `CONDUCTOR_ASIGNADO → EN_CAMINO_A_ORIGEN` NO pasa por
-         * `viaje:estado_cambiado`: lo dispara el botón "Iniciar viaje" y el
-         * servidor avisa con este evento. Sin escucharlo, la pantalla se queda
-         * en "conductor asignado" con el flete ya en camino.
-         *
-         * Ojo: llega al room **personal** del cliente (`usuario:{id}`), no al
-         * room del viaje — no depende del `join:viaje` de arriba.
-         */
+        // El chofer inicia en el origen: no existe EN_CAMINO_A_ORIGEN, pasa directo a CARGANDO.
         socket.on("viaje:iniciado", (data: ViajeIniciadoPayload) => {
-          setEstado("EN_CAMINO_A_ORIGEN");
+          if (!mio(data)) return;
+          setEstado("CARGANDO");
           setViaje((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  estado: "EN_CAMINO_A_ORIGEN",
-                  fecha_inicio: data.fecha_inicio,
-                  vencido: false,
-                }
-              : prev
+            prev ? { ...prev, estado: "CARGANDO", fecha_inicio: data.fecha_inicio ?? prev.fecha_inicio, vencido: false } : prev
           );
         });
 
         // Best-effort: si la pestaña estaba cerrada el evento se pierde; el flag
         // `vencido` del GET es la fuente de verdad.
         socket.on("viaje:vencido", (data: ViajeVencidoPayload) => {
-          setViaje((prev) => (prev && prev.id_viaje === data.id_viaje ? { ...prev, vencido: true } : prev));
+          if (!mio(data)) return;
+          setEstado("VENCIDO");
+          setViaje((prev) => (prev ? { ...prev, estado: "VENCIDO", vencido: true } : prev));
+        });
+
+        socket.on("viaje:cancelado", (data: ViajeCanceladoPayload) => {
+          if (!mio(data)) return;
+          setEstado("CANCELADO");
+          setCancelado(data);
+          setViaje((prev) => (prev ? { ...prev, estado: "CANCELADO" } : prev));
         });
 
         socket.on(
           "viaje:estado_cambiado",
-          (data: { estado_anterior: string; estado_nuevo: string }) => {
-            setEstado(data.estado_nuevo);
+          (data: { id_viaje?: number; estado_anterior: string; estado_nuevo: string }) => {
+            if (mio(data)) setEstado(data.estado_nuevo);
           }
         );
 
+        // Cambios de asignación / edición: el payload es parcial, se relee el viaje.
+        for (const ev of ["viaje:asignado", "viaje:desasignado", "viaje:editado", "viaje:confirmado", "viaje:rechazado"]) {
+          socket.on(ev, (data: { id_viaje?: number }) => {
+            if (mio(data)) void refetch();
+          });
+        }
+
         socket.on("viaje:finalizado", (data: ViajeFinalizadoPayload) => {
+          if (!mio(data)) return;
           setFinalizado(data);
           setEstado("FINALIZADO");
         });
@@ -362,12 +361,9 @@ export function useViajeActivo(id_viaje: number) {
 
     return () => {
       cancelled = true;
-      if (socket) {
-        socket.emit("leave:viaje", { id_viaje });
-        socket.disconnect();
-      }
+      socket?.disconnect();
     };
-  }, [id_viaje]);
+  }, [id_viaje, orgId]);
 
-  return { viaje, costo, estado, ultimaPos, ruta, eta, alertas, finalizado, loading, error };
+  return { viaje, costo, estado, ultimaPos, ruta, eta, alertas, finalizado, cancelado, loading, error };
 }

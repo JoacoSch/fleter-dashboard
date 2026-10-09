@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { useSocket } from "@/hooks/useSocket";
 import { apiPyme } from "@/lib/api-pyme";
 import { formatARS, fmtDate } from "@/lib/utils";
 import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
@@ -64,24 +65,65 @@ export default function ClienteShell({
     return () => document.removeEventListener("mousedown", handler);
   }, [menuOpen]);
 
+  const aplicarViajes = useCallback((data: RecentViaje[]) => {
+    setTotalViajes(data.length);
+    // "En curso" = físicamente arrancado. Un viaje asignado o confirmado no es un viaje en curso.
+    setActiveViajes(data.filter((v) => esEnCurso(v.estado)));
+    const sorted = [...data].sort(
+      (a, b) => new Date(b.fecha_programada).getTime() - new Date(a.fecha_programada).getTime()
+    );
+    setRecentViajes(sorted.slice(0, 5));
+  }, []);
+
   useEffect(() => {
     if (orgId == null) return;
-    apiPyme.viajes(orgId)
-      .then((data) => {
-        setTotalViajes(data.length);
-        // "En curso" = físicamente arrancado. Un viaje aceptado para otro día
-        // no es un viaje en curso (antes CONDUCTOR_ASIGNADO prendía el banner).
-        const active = data.filter((v) => esEnCurso(v.estado));
-        setActiveViajes(active);
-        const sorted = [...data].sort((a, b) => {
-          const da = new Date(a.fecha_programada).getTime();
-          const db = new Date(b.fecha_programada).getTime();
-          return db - da;
-        });
-        setRecentViajes(sorted.slice(0, 5));
-      })
-      .catch(() => {});
-  }, [orgId]);
+    apiPyme.viajes(orgId).then(aplicarViajes).catch(() => {});
+  }, [orgId, aplicarViajes]);
+
+  // Tiempo real: la sala `organizacion:{id}` trae los eventos de todos los viajes de la PyME.
+  // Ante cualquier cambio se relee la lista (los payloads son parciales).
+  const { socket } = useSocket();
+  const [avisos, setAvisos] = useState<{ id: number; texto: string; id_viaje: number }[]>([]);
+
+  useEffect(() => {
+    if (!socket || orgId == null) return;
+    const refrescar = () => void apiPyme.viajes(orgId).then(aplicarViajes).catch(() => {});
+    const avisar = (texto: string, id_viaje: number) =>
+      setAvisos((prev) => [{ id: Date.now() + id_viaje, texto, id_viaje }, ...prev].slice(0, 3));
+
+    const eventos = [
+      "viaje:asignado", "viaje:desasignado", "viaje:editado", "viaje:confirmado",
+      "viaje:iniciado", "viaje:estado_cambiado", "viaje:finalizado",
+    ];
+    for (const ev of eventos) socket.on(ev, refrescar);
+
+    const onRechazado = (d: { id_viaje: number }) => {
+      avisar(`El chofer rechazó el viaje VJ-${d.id_viaje}.`, d.id_viaje);
+      refrescar();
+    };
+    const onCancelado = (d: { id_viaje: number; causa?: string }) => {
+      // Si la canceló la propia PyME ya lo sabe; sólo se avisa del resto.
+      if (d.causa && d.causa !== "ORGANIZACION") {
+        const quien = d.causa === "CHOFER" ? "el chofer" : d.causa === "ADMIN" ? "Fleter" : "una desvinculación";
+        avisar(`VJ-${d.id_viaje} fue cancelado por ${quien}.`, d.id_viaje);
+      }
+      refrescar();
+    };
+    const onVencido = (d: { id_viaje: number }) => {
+      avisar(`VJ-${d.id_viaje} venció: el chofer no lo inició a tiempo.`, d.id_viaje);
+      refrescar();
+    };
+    socket.on("viaje:rechazado", onRechazado);
+    socket.on("viaje:cancelado", onCancelado);
+    socket.on("viaje:vencido", onVencido);
+
+    return () => {
+      for (const ev of eventos) socket.off(ev, refrescar);
+      socket.off("viaje:rechazado", onRechazado);
+      socket.off("viaje:cancelado", onCancelado);
+      socket.off("viaje:vencido", onVencido);
+    };
+  }, [socket, orgId, aplicarViajes]);
 
   async function handleLogout() {
     await logout();
@@ -100,14 +142,14 @@ export default function ClienteShell({
         {/* CTA */}
         <Link href="/pedir-viaje" className="sidebar__new">
           <span className="sidebar__new-plus">+</span>
-          Solicitar nuevo flete
+          Pedir un viaje
         </Link>
 
         {/* Nav */}
         <nav className="sidebar__nav">
           {[
             { href: "/panel",       label: "Analytics",    Icon: BarChart2,     suffix: undefined as string | undefined, disabled: false },
-            { href: "/viajes",      label: "Record",       Icon: ClipboardList, suffix: undefined as string | undefined, disabled: false },
+            { href: "/viajes",      label: "Viajes",       Icon: ClipboardList, suffix: undefined as string | undefined, disabled: false },
             {
               href: activeViajes.length === 1
                 ? `/viaje-activo?id=${activeViajes[0].id_viaje}`
@@ -222,6 +264,14 @@ export default function ClienteShell({
           {/* Client-only, igual que en el sidebar: ver comentario de arriba. */}
           <p className="topbar__company" suppressHydrationWarning>{empresa}</p>
         </header>
+        {avisos.map((a) => (
+          <div key={a.id} className="note note--warn note--row" role="status">
+            <Link href={`/viajes/${a.id_viaje}`}>{a.texto}</Link>
+            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setAvisos((p) => p.filter((x) => x.id !== a.id))}>
+              Cerrar
+            </button>
+          </div>
+        ))}
         {activeViajes.length > 0 && (
           <Link
             href={

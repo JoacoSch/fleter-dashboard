@@ -280,6 +280,15 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
       v.historial_estados.push({ id_historial: Date.now(), id_viaje: v.id_viaje, estado: "CANCELADO", fecha: new Date().toISOString(), id_usuario: 1, origen: "CLIENTE" });
       return { mensaje: "Viaje cancelado", id_viaje: v.id_viaje, estado: "CANCELADO", causa_cancelacion: "ORGANIZACION" };
     }
+    if (sub === "/costo-acumulado") {
+      return {
+        precio_acumulado: 2100,
+        desglose: {
+          precio_por_tiempo: 2100, precio_por_distancia: null, tiempo_horas: 0.6, distancia_km: 6.2,
+          tiempo_capital: 0.6, distancia_provincia: null, fraccion_caba: 1, tarifa_hora: 3500, tarifa_km: null, es_hora_pico: false,
+        },
+      };
+    }
     if (sub === "/remito") {
       if (v.estado !== "FINALIZADO") throw err("El remito solo esta disponible para viajes finalizados", 400);
       return { remito_url: v.remito_url };
