@@ -1,0 +1,17 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(auth)/layout,_N_T_/(auth)/registro/layout,_N_T_/(auth)/registro/conductor/layout,_N_T_/(auth)/registro/conductor/page,_N_T_/registro/conductor"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/!KGF1dGgp/registro/conductor/__PAGE__",
+    "/!KGF1dGgp/registro/conductor",
+    "/!KGF1dGgp/registro",
+    "/!KGF1dGgp",
+    "/_index",
+    "/_head"
+  ]
+}

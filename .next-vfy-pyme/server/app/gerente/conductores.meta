@@ -1,0 +1,18 @@
+{
+  "status": 404,
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(gerente)/layout,_N_T_/(gerente)/gerente/layout,_N_T_/(gerente)/gerente/conductores/layout,_N_T_/(gerente)/gerente/conductores/page,_N_T_/gerente/conductores"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/!KGdlcmVudGUp/gerente/conductores/__PAGE__",
+    "/!KGdlcmVudGUp/gerente/conductores",
+    "/!KGdlcmVudGUp/gerente",
+    "/!KGdlcmVudGUp",
+    "/_index",
+    "/_head"
+  ]
+}

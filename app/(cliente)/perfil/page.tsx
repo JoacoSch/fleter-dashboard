@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { useOrganizacion } from "@/hooks/useOrganizacion";
 
 interface PerfilData {
   nombre: string;
@@ -10,7 +11,6 @@ interface PerfilData {
   email: string;
   dni?: string;
   telefono?: string;
-  organizacion?: { nombre: string; rol: "RESPONSABLE" | "MIEMBRO" } | null;
   fecha_registro?: string;
   rol: string;
 }
@@ -55,6 +55,7 @@ function Field({
 }
 
 export default function PerfilPage() {
+  const org = useOrganizacion();
   const [perfil, setPerfil] = useState<PerfilData | null>(null);
   const [draft, setDraft] = useState<Partial<PerfilData>>({});
   const [editing, setEditing] = useState(false);
@@ -156,10 +157,10 @@ export default function PerfilPage() {
           <div className="card">
             <p className="metric__label card-section-label">PyME</p>
             <div className="perfil-grid">
-              <Row label="PyME" value={perfil.organizacion?.nombre} />
+              <Row label="PyME" value={org.nombre || undefined} />
               <Row
                 label="Tu rol"
-                value={perfil.organizacion ? (perfil.organizacion.rol === "RESPONSABLE" ? "Responsable" : "Miembro") : undefined}
+                value={org.rol ? (org.rol === "RESPONSABLE" ? "Responsable" : "Miembro") : undefined}
               />
             </div>
             <p className="note" style={{ marginTop: 16 }}>
