@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Route, Clock, MapPin, User, ChevronDown, ChevronUp } from "lucide-react";
+import { Route, Clock, MapPin, User, Building2, ChevronDown, ChevronUp } from "lucide-react";
 import { ESTADO_LABEL } from "@/lib/estados";
 import { separarDireccion, ordenarParadas, formatKm, fmtHora24 } from "@/lib/viajes";
 import { etiquetaCondicion } from "@/lib/vehiculos";
@@ -20,7 +20,8 @@ export const TARIFA_NOTA = "Tarifa del viaje · antes de la comisión de Fleter"
 export interface TripCardViaje {
   id_viaje: number;
   zona?: "CABA" | "PROVINCIA" | "MIXTO";
-  precio_estimado: number;
+  /** `null` cuando el backend no lo informa. */
+  precio_estimado: number | null;
   precio_real?: number | null;
   fecha_programada: string;
   estado?: string;
@@ -28,6 +29,8 @@ export interface TripCardViaje {
   paradas: { orden: number; direccion: string; latitud?: number | null; longitud?: number | null }[];
   condiciones_req?: { condicion: string }[];
   cliente?: { usuario: { nombre: string; apellido: string; telefono?: string | null } } | null;
+  /** PyME para la que es el viaje (modelo nuevo). */
+  organizacion?: { nombre: string } | null;
 }
 
 export default function TripCard({
@@ -118,6 +121,9 @@ export default function TripCard({
           )}
           <span><Clock size={14} /> {duracion != null ? formatDuracion(duracion) : "—"}</span>
           <span><MapPin size={14} /> {paradas.length} parada{paradas.length !== 1 ? "s" : ""}</span>
+          {viaje.organizacion && (
+            <span><Building2 size={14} /> {viaje.organizacion.nombre}</span>
+          )}
           {viaje.cliente && (
             <span><User size={14} /> {viaje.cliente.usuario.nombre} {viaje.cliente.usuario.apellido}</span>
           )}
@@ -126,10 +132,12 @@ export default function TripCard({
       </div>
 
       <div className="trip-card__side" onClick={(e) => e.stopPropagation()}>
-        <div>
-          <p className="trip-card__price">{"$" + precio.toLocaleString("es-AR")}</p>
-          <p className="trip-card__price-note">{viaje.precio_real != null ? "Precio final · antes de la comisión de Fleter" : TARIFA_NOTA}</p>
-        </div>
+        {precio != null && (
+          <div>
+            <p className="trip-card__price">{"$" + precio.toLocaleString("es-AR")}</p>
+            <p className="trip-card__price-note">{viaje.precio_real != null ? "Precio final · antes de la comisión de Fleter" : TARIFA_NOTA}</p>
+          </div>
+        )}
         <div className="cluster cluster--end">
           {onToggleMapa && (
             <button type="button" className="btn" onClick={onToggleMapa}>

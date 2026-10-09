@@ -85,8 +85,8 @@ export default function AdminViajesPage() {
       <div className="admin-table">
         <div className="admin-table__row admin-table__row--head admin-table__row--viajes">
           <span>ID</span>
-          <span>Cliente</span>
-          <span>Conductor</span>
+          <span>Cliente / PyME</span>
+          <span>Chofer</span>
           <span>Zona</span>
           <span>Estado</span>
           <span>Precio</span>
@@ -100,8 +100,10 @@ export default function AdminViajesPage() {
           data.viajes.map((v) => (
             <Link key={v.id_viaje} href={`/admin/viajes/${v.id_viaje}`} className="admin-table__row admin-table__row--viajes admin-table__row--link">
               <span className="admin-table__strong">#{v.id_viaje}</span>
-              <span className="admin-table__muted">{v.cliente ? `${v.cliente.usuario.nombre} ${v.cliente.usuario.apellido}` : "—"}</span>
-              <span className="admin-table__muted">{v.conductor ? `${v.conductor.usuario.nombre} ${v.conductor.usuario.apellido}` : "—"}</span>
+              <span className="admin-table__muted">
+                {v.organizacion ? v.organizacion.nombre : v.cliente ? `${v.cliente.usuario.nombre} ${v.cliente.usuario.apellido}` : "—"}
+              </span>
+              <span className="admin-table__muted">{v.conductor?.usuario ? `${v.conductor.usuario.nombre} ${v.conductor.usuario.apellido}` : "—"}</span>
               <span><span className={`zone-tag ${v.zona}`}>{v.zona}</span></span>
               <span><span className={`status ${v.estado}`}>{v.estado.replace(/_/g, " ")}</span></span>
               <span className="admin-table__muted">{`$${(v.precio_real ?? v.precio_estimado).toLocaleString("es-AR")}`}</span>

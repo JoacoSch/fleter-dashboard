@@ -126,6 +126,9 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
   if (p === "/api/invitaciones/canjear" && method === "POST") {
     const raw = ((body as { codigo?: string })?.codigo ?? "").replace(/[\s-]/g, "").toUpperCase();
     if (raw.length !== 10) throw Object.assign(new Error("Codigo invalido"), { status: 400 });
+    if (process.env.NEXT_PUBLIC_MOCK_ROLE === "CONDUCTOR") {
+      return { mensaje: "Te vinculaste a la PyME", tipo: "CHOFER", organizacion: { id_organizacion: 1, nombre: ORG.nombre } };
+    }
     return {
       mensaje: "Te uniste a la PyME",
       tipo: "MIEMBRO",
@@ -297,7 +300,61 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
   if (p === "/api/choferes/mis-organizaciones") {
     return [{ id_organizacion: 1, nombre: ORG.nombre, fecha_alta: "2026-10-03T12:00:00.000Z" }];
   }
-  if (p === "/api/choferes/viajes") return VIAJES;
+  if (p === "/api/choferes/viajes" && method === "GET") {
+    const grupo = new URLSearchParams(path.split("?")[1] ?? "").get("grupo");
+    const G: Record<string, ViajePyme["estado"][]> = {
+      asignados: ["ASIGNADO"],
+      confirmados: ["CONFIRMADO"],
+      en_curso: GRUPOS.en_curso,
+      historial: GRUPOS.historial,
+    };
+    return VIAJES.filter((v) => (grupo ? G[grupo]?.includes(v.estado) : true)).sort(
+      (a, b) => new Date(a.fecha_programada).getTime() - new Date(b.fecha_programada).getTime()
+    );
+  }
+  const vc = p.match(/^\/api\/choferes\/viajes\/(\d+)(\/\w+)?$/);
+  if (vc) {
+    const v = VIAJES.find((x) => x.id_viaje === Number(vc[1]));
+    if (!v) throw err("Viaje no encontrado", 404);
+    const sub = vc[2];
+    const hist = (estado: ViajePyme["estado"]) =>
+      v.historial_estados.push({ id_historial: Date.now(), id_viaje: v.id_viaje, estado, fecha: new Date().toISOString(), id_usuario: 12, origen: "CONDUCTOR" });
+    if (!sub) return v;
+    if (sub === "/confirmar") {
+      if (v.estado !== "ASIGNADO") throw err(`No se puede confirmar un viaje en estado ${v.estado}`, 400);
+      const idv = (body as { id_vehiculo: number }).id_vehiculo;
+      const veh = CHOFERES[0].vehiculos.find((x) => x.id_vehiculo === idv);
+      if (!veh) throw err("El vehiculo no es tuyo", 400);
+      const falta = v.condiciones_requeridas.filter((c) => !veh.condiciones.includes(c));
+      if (falta.length) throw err(`El vehiculo no cumple las condiciones del viaje: ${falta.join(", ")}`, 400);
+      v.estado = "CONFIRMADO";
+      v.id_vehiculo = idv;
+      v.vehiculo = { id_vehiculo: idv, patente: veh.patente, marca: veh.marca, modelo: veh.modelo, anio: veh.anio, color: veh.color, tipo_vehiculo: veh.tipo_vehiculo };
+      v.fecha_confirmacion = new Date().toISOString();
+      hist("CONFIRMADO");
+      return { mensaje: "Viaje confirmado", id_viaje: v.id_viaje, estado: "CONFIRMADO" };
+    }
+    if (sub === "/rechazar") {
+      if (v.estado !== "ASIGNADO") throw err(`No se puede rechazar un viaje en estado ${v.estado}`, 400);
+      v.estado = "RECHAZADO";
+      v.fecha_rechazo = new Date().toISOString();
+      hist("RECHAZADO");
+      return { mensaje: "Viaje rechazado", id_viaje: v.id_viaje, estado: "RECHAZADO" };
+    }
+    if (sub === "/cancelar") {
+      if (v.estado !== "ASIGNADO" && v.estado !== "CONFIRMADO") {
+        throw err("El viaje ya esta en curso: no lo podes cancelar. Pedile a la PyME que lo cancele", 400);
+      }
+      v.estado = "CANCELADO";
+      v.causa_cancelacion = "CHOFER";
+      hist("CANCELADO");
+      return { mensaje: "Viaje cancelado", id_viaje: v.id_viaje, estado: "CANCELADO", causa_cancelacion: "CHOFER" };
+    }
+  }
+  const desvChofer = p.match(/^\/api\/choferes\/mis-organizaciones\/(\d+)$/);
+  if (desvChofer && method === "DELETE") {
+    return { mensaje: "Te desvinculaste de la PyME", id_organizacion: Number(desvChofer[1]), viajes_cancelados: [] };
+  }
   return undefined;
 }
 

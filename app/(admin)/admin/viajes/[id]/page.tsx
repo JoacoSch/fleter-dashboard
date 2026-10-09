@@ -7,7 +7,14 @@ import { api } from "@/lib/api";
 import { formatARS, fmtDateTime } from "@/lib/utils";
 import type { AdminViajeDetalle, CancelarViajeResponse } from "@/lib/types-admin";
 
-const TERMINALES = new Set(["FINALIZADO", "CANCELADO"]);
+const TERMINALES = new Set(["FINALIZADO", "CANCELADO", "RECHAZADO", "VENCIDO"]);
+
+const CAUSA_LABEL: Record<string, string> = {
+  CHOFER: "El chofer",
+  ORGANIZACION: "La PyME",
+  ADMIN: "Un admin",
+  DESVINCULACION: "Desvinculación del chofer",
+};
 
 export default function AdminViajeDetallePage() {
   const { id } = useParams<{ id: string }>();
@@ -104,8 +111,15 @@ export default function AdminViajeDetallePage() {
           </dl>
         </div>
         <div className="card span-4">
-          <p className="metric__label">Cliente</p>
-          {v.cliente ? (
+          <p className="metric__label">{v.organizacion ? "PyME" : "Cliente"}</p>
+          {v.organizacion ? (
+            <dl className="admin-dl">
+              <div><dt>Nombre</dt><dd>{v.organizacion.nombre}</dd></div>
+              <div><dt>CUIT</dt><dd>{v.organizacion.cuit}</dd></div>
+              <div><dt>Estado</dt><dd>{v.organizacion.estado}</dd></div>
+              {v.creador && <div><dt>Pedido por</dt><dd>{v.creador.nombre} {v.creador.apellido}</dd></div>}
+            </dl>
+          ) : v.cliente ? (
             <dl className="admin-dl">
               <div><dt>Nombre</dt><dd>{v.cliente.usuario.nombre} {v.cliente.usuario.apellido}</dd></div>
               <div><dt>Email</dt><dd>{v.cliente.usuario.email}</dd></div>
@@ -113,7 +127,7 @@ export default function AdminViajeDetallePage() {
           ) : <p className="admin-table__muted">—</p>}
         </div>
         <div className="card span-4">
-          <p className="metric__label">Conductor</p>
+          <p className="metric__label">Chofer</p>
           {v.conductor ? (
             <dl className="admin-dl">
               <div><dt>Nombre</dt><dd>{v.conductor.usuario.nombre} {v.conductor.usuario.apellido}</dd></div>
@@ -141,7 +155,7 @@ export default function AdminViajeDetallePage() {
         </div>
       </div>
 
-      {(v.remito_url || v.calificacion || v.motivo_cancelacion) && (
+      {(v.remito_url || v.calificacion || v.motivo_cancelacion || v.causa_cancelacion) && (
         <div className="grid-12">
           {v.remito_url && (
             <div className="card span-4">
@@ -156,10 +170,11 @@ export default function AdminViajeDetallePage() {
               {v.calificacion.comentario && <p className="admin-table__muted">{v.calificacion.comentario}</p>}
             </div>
           )}
-          {v.motivo_cancelacion && (
+          {(v.motivo_cancelacion || v.causa_cancelacion) && (
             <div className="card span-4">
-              <p className="metric__label">Motivo de cancelación</p>
-              <p>{v.motivo_cancelacion}</p>
+              <p className="metric__label">Cancelación</p>
+              {v.causa_cancelacion && <p>Cancelado por: {CAUSA_LABEL[v.causa_cancelacion] ?? v.causa_cancelacion}</p>}
+              {v.motivo_cancelacion && <p>{v.motivo_cancelacion}</p>}
               {v.cancelado_por_admin && (
                 <p className="admin-table__muted">por {v.cancelado_por_admin.nombre} {v.cancelado_por_admin.apellido}</p>
               )}

@@ -5,6 +5,7 @@ import type {
   Chofer,
   EdicionViajePyme,
   NuevoViajePyme,
+  GrupoViajeChofer,
   GrupoViajePyme,
   InvitacionCreada,
   InvitacionPendiente,
@@ -65,5 +66,20 @@ export const apiPyme = {
     ),
   remito: (id: number, idViaje: number) =>
     api.get<{ remito_url: string }>(`/api/organizaciones/${id}/viajes/${idViaje}/remito`),
+  desvincularmeDe: (idOrg: number) =>
+    api.delete<{ mensaje: string; id_organizacion: number; viajes_cancelados: number[] }>(
+      `/api/choferes/mis-organizaciones/${idOrg}`
+    ),
+  viajesChofer: (grupo?: GrupoViajeChofer) =>
+    api.get<ViajePyme[]>(`/api/choferes/viajes${grupo ? `?grupo=${grupo}` : ""}`),
+  viajeChofer: (id: number) => api.get<ViajePyme>(`/api/choferes/viajes/${id}`),
+  confirmarViaje: (id: number, idVehiculo: number) =>
+    api.post<{ mensaje: string; id_viaje: number; estado: "CONFIRMADO" }>(`/api/choferes/viajes/${id}/confirmar`, {
+      id_vehiculo: idVehiculo,
+    }),
+  rechazarViaje: (id: number) =>
+    api.post<{ mensaje: string; id_viaje: number; estado: "RECHAZADO" }>(`/api/choferes/viajes/${id}/rechazar`, {}),
+  cancelarViajeChofer: (id: number) =>
+    api.post<{ mensaje: string; id_viaje: number; estado: "CANCELADO" }>(`/api/choferes/viajes/${id}/cancelar`, {}),
   misOrganizacionesChofer: () => api.get<OrganizacionDeChofer[]>("/api/choferes/mis-organizaciones"),
 };

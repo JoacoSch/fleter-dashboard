@@ -16,6 +16,10 @@ const ESTADO_LABELS: Record<string, string> = {
   DESCARGANDO: "Descargando",
   FINALIZADO: "Finalizado",
   CANCELADO: "Cancelado",
+  ASIGNADO: "Asignado (PyME)",
+  CONFIRMADO: "Confirmado",
+  RECHAZADO: "Rechazado",
+  VENCIDO: "Vencido",
 };
 
 export default function AdminEstadisticasPage() {

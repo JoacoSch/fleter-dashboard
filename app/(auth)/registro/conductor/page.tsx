@@ -15,8 +15,8 @@ const ANIO = new Date().getFullYear();
 /**
  * Registro del conductor en pasos. Los tres primeros son este formulario; el
  * cuarto (vehículo) es `/conductor/registro-vehiculo?onboarding=1`, que ya
- * necesita sesión. Sin vehículo el conductor no es elegible para ningún viaje
- * (contrato, `GET /api/viajes/disponibles`), por eso el vehículo es parte del
+ * necesita sesión. Sin vehículo el chofer no puede confirmar ningún viaje
+ * (contrato, `POST /api/choferes/viajes/:id/confirmar`), por eso el vehículo es parte del
  * registro y no un "después".
  */
 export default function RegistroConductorPage() {
@@ -79,11 +79,11 @@ export default function RegistroConductorPage() {
     <AuthShell
       ancho
       titular={<>Manejá tus viajes, <em>sin vueltas</em>.</>}
-      bajada="Recibí viajes compatibles con tu vehículo, mirá el recorrido antes de salir y cerrá la entrega desde la app."
+      bajada="Vinculate a una PyME con su código, confirmá los viajes que te asignan con tu vehículo y cerrá la entrega desde la app."
       bullets={[
-        "Solo te llegan viajes que tu vehículo puede hacer",
-        "Fecha, hora, recorrido y tarifa antes de aceptar",
-        "Trabajá independiente o afiliado a una empresa fletera",
+        "Solo te asignan viajes que tu vehículo puede hacer",
+        "Fecha, hora, recorrido y tarifa antes de confirmar",
+        "Trabajá con una o varias PyMEs",
       ]}
     >
       <Link href="/registro" className="btn btn--ghost back-link">

@@ -3,50 +3,91 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Mail } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { api } from "@/lib/api";
-import { ESTADO_LABEL, esProximo } from "@/lib/estados";
+import { apiPyme } from "@/lib/api-pyme";
+import type { ViajePyme } from "@/lib/types-pyme";
+import { ESTADO_LABEL, ESTADO_LABEL_ACTIVO } from "@/lib/estados";
 import { ordenarParadas, separarDireccion, formatKm, fmtDiaLargo, fmtHora24, PUNTUALIDAD_LABEL } from "@/lib/viajes";
 import { etiquetaTipoVehiculo, etiquetaCondicion } from "@/lib/vehiculos";
-import { formatARS, formatDuracion } from "@/lib/utils";
+import { formatARS, formatDuracion, fmtDate, fmtTime } from "@/lib/utils";
 import MapaRuta from "@/components/MapaRuta";
-import ContactoConductor from "@/components/ContactoConductor";
 import { TARIFA_NOTA } from "@/components/conductor/TripCard";
 
-/** `VENTANA_INICIO_MINUTOS` del backend. El default del contrato es 30; si lo cambian, este texto miente. */
-const VENTANA_INICIO_MIN = 30;
-
-/** `GET /api/viajes/:id` visto por el conductor asignado (contrato). */
-interface ViajeConductor {
-  id_viaje: number;
-  zona: "CABA" | "PROVINCIA" | "MIXTO";
-  precio_estimado: number;
-  precio_real: number | null;
-  descripcion: string | null;
-  estado: string;
-  fecha_programada: string;
-  fecha_inicio: string | null;
-  puntualidad_inicio: "A_TIEMPO" | "TARDE" | "MUY_TARDE" | null;
-  duracion_estimada: number | null;
-  paradas: { orden: number; direccion: string; latitud?: number | null; longitud?: number | null; estado?: string; fecha_entrega?: string | null }[];
-  condiciones_req: { condicion: string }[];
-  cliente: { usuario: { nombre: string; apellido: string; email?: string; telefono?: string | null } } | null;
-  vehiculo: { patente: string; marca: string; modelo: string; tipo_vehiculo: string; anio?: number; color?: string } | null;
-  empresa: { nombre: string } | null;
-  ruta_planeada: [number, number][] | null;
+/** Vehículos propios del chofer (`GET /api/conductores/mis-vehiculos`). */
+interface MiVehiculo {
+  id_vehiculo: number;
+  patente: string;
+  marca: string;
+  modelo: string;
+  tipo_vehiculo: string;
+  condiciones: { condicion: string }[];
 }
+
+const ORIGEN_LABEL: Record<string, string> = { CLIENTE: "La PyME", CONDUCTOR: "Vos", ADMIN: "Fleter", SISTEMA: "Automático" };
+const CAUSA_LABEL: Record<string, string> = {
+  CHOFER: "Lo cancelaste vos",
+  ORGANIZACION: "Lo canceló la PyME",
+  ADMIN: "Lo canceló Fleter",
+  DESVINCULACION: "Se canceló al desvincularse",
+};
+const esCarrera = (e: unknown) => (e as { status?: number })?.status === 409;
 
 export default function ViajeConductorPage() {
   const { id } = useParams<{ id: string }>();
-  const [viaje, setViaje] = useState<ViajeConductor | null>(null);
+  const idViaje = Number(id);
+  const [viaje, setViaje] = useState<ViajePyme | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [km, setKm] = useState<number | null>(null);
+  const [vehiculos, setVehiculos] = useState<MiVehiculo[]>([]);
+  const [idVehiculo, setIdVehiculo] = useState<number | "">("");
+  const [enviando, setEnviando] = useState(false);
+  const [accionError, setAccionError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   useEffect(() => {
-    api.get<ViajeConductor>(`/api/viajes/${id}`)
+    apiPyme
+      .viajeChofer(idViaje)
       .then(setViaje)
       .catch((e) => setError(e instanceof Error ? e.message : "No se pudo cargar el viaje"));
-  }, [id]);
+  }, [idViaje]);
+
+  // Los vehículos sólo hacen falta para confirmar.
+  const porConfirmar = viaje?.estado === "ASIGNADO";
+  useEffect(() => {
+    if (!porConfirmar) return;
+    api
+      .get<MiVehiculo[]>("/api/conductores/mis-vehiculos")
+      .then(setVehiculos)
+      .catch(() => setVehiculos([]));
+  }, [porConfirmar]);
+
+  /** Corre una acción del chofer. Ante el 409 de carrera recarga y avisa; no reintenta. */
+  async function accion(fn: () => Promise<unknown>, ok: string) {
+    setEnviando(true);
+    setAccionError(null);
+    setAviso(null);
+    try {
+      await fn();
+      setAviso(ok);
+    } catch (e) {
+      setAccionError(
+        esCarrera(e)
+          ? "El viaje cambió mientras lo modificabas (la PyME pudo cancelarlo o reasignarlo). Ya lo recargamos."
+          : e instanceof Error
+            ? e.message
+            : "No se pudo completar la acción"
+      );
+    } finally {
+      try {
+        setViaje(await apiPyme.viajeChofer(idViaje));
+      } catch (e) {
+        // Reasignado a otro chofer: deja de ser suyo y el backend responde 404.
+        setError(e instanceof Error ? e.message : "No se pudo cargar el viaje");
+      }
+      setEnviando(false);
+    }
+  }
 
   const volver = (
     <Link href="/conductor/mis-viajes" className="btn btn--ghost back-link">
@@ -67,11 +108,17 @@ export default function ViajeConductorPage() {
     );
   }
 
-  const paradas = ordenarParadas(viaje.paradas);
+  const paradas = ordenarParadas(viaje.paradas.map((p) => ({ ...p, direccion: p.direccion ?? "Sin dirección" })));
   const origen = paradas[0];
   const destino = paradas.length > 1 ? paradas[paradas.length - 1] : null;
   const entregadas = paradas.filter((p) => p.estado === "ENTREGADO").length;
-  const aperturaInicio = new Date(new Date(viaje.fecha_programada).getTime() - VENTANA_INICIO_MIN * 60_000).toISOString();
+  const cancelable = viaje.estado === "ASIGNADO" || viaje.estado === "CONFIRMADO";
+  const precio = viaje.precio_real ?? viaje.precio_estimado;
+  const vehiculoElegido = vehiculos.find((v) => v.id_vehiculo === idVehiculo);
+  // Pista, no regla: la validación real la hace el backend al confirmar.
+  const faltan = vehiculoElegido
+    ? viaje.condiciones_requeridas.filter((c) => !vehiculoElegido.condiciones.some((x) => x.condicion === c))
+    : [];
 
   return (
     <div>
@@ -84,11 +131,13 @@ export default function ViajeConductorPage() {
 
           <div className="card vd__summary">
             <div className="vd__tags">
-              <span className={`status ${viaje.estado}`}>{ESTADO_LABEL[viaje.estado as keyof typeof ESTADO_LABEL] ?? viaje.estado}</span>
+              <span className={`status ${viaje.estado}`}>{ESTADO_LABEL[viaje.estado] ?? viaje.estado}</span>
+              {viaje.vencido && <span className="badge-vencido">Vencido</span>}
               <span className={`zone-tag ${viaje.zona}`}>{viaje.zona}</span>
               <span className="trip-row__id">VJ-{viaje.id_viaje}</span>
             </div>
             <p className="vd__when">{fmtDiaLargo(viaje.fecha_programada)} · {fmtHora24(viaje.fecha_programada)} h</p>
+            <p className="note">{viaje.organizacion.nombre} · {ESTADO_LABEL_ACTIVO[viaje.estado]}</p>
 
             <div className="route-stops route-stops--grande">
               {origen && (
@@ -106,18 +155,88 @@ export default function ViajeConductorPage() {
               )}
             </div>
 
-            <div className="vd__price-block">
-              <p className="vd__price-label">{viaje.precio_real != null ? "Precio final" : "Tarifa del viaje"}</p>
-              <p className="vd__price"><sup>$</sup>{(viaje.precio_real ?? viaje.precio_estimado).toLocaleString("es-AR")}</p>
-              <p className="vd__price-hint">{viaje.precio_real != null ? "Antes de la comisión de Fleter" : TARIFA_NOTA}</p>
-            </div>
+            {precio != null && (
+              <div className="vd__price-block">
+                <p className="vd__price-label">{viaje.precio_real != null ? "Precio final" : "Tarifa del viaje"}</p>
+                <p className="vd__price"><sup>$</sup>{precio.toLocaleString("es-AR")}</p>
+                <p className="vd__price-hint">{viaje.precio_real != null ? "Antes de la comisión de Fleter" : TARIFA_NOTA}</p>
+              </div>
+            )}
 
-            {esProximo(viaje.estado) && (
+            {viaje.estado === "ASIGNADO" && (
+              <div className="stack stack--tight">
+                <label className="metric__label" htmlFor="vehiculo">¿Con qué vehículo lo hacés?</label>
+                <select id="vehiculo" className="input" value={idVehiculo} onChange={(e) => setIdVehiculo(e.target.value === "" ? "" : Number(e.target.value))}>
+                  <option value="">Elegí un vehículo…</option>
+                  {vehiculos.map((v) => (
+                    <option key={v.id_vehiculo} value={v.id_vehiculo}>{v.patente} · {v.marca} {v.modelo}</option>
+                  ))}
+                </select>
+                {vehiculos.length === 0 && (
+                  <p className="note note--warn">Para confirmar necesitás un vehículo. <Link href="/conductor/registro-vehiculo" className="auth-link">Cargá uno</Link>.</p>
+                )}
+                {faltan.length > 0 && (
+                  <p className="note note--warn">Este vehículo no cumple: {faltan.map(etiquetaCondicion).join(", ")}.</p>
+                )}
+                <div className="cluster">
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    disabled={enviando || idVehiculo === ""}
+                    onClick={() => accion(() => apiPyme.confirmarViaje(idViaje, Number(idVehiculo)), "Viaje confirmado")}
+                  >
+                    {enviando ? "Enviando..." : "Confirmar viaje"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--danger"
+                    disabled={enviando}
+                    onClick={() => {
+                      if (window.confirm("¿Rechazar este viaje? No se puede deshacer.")) void accion(() => apiPyme.rechazarViaje(idViaje), "Viaje rechazado");
+                    }}
+                  >
+                    Rechazar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {viaje.estado === "CONFIRMADO" && (
               <p className="note">
-                Lo iniciás desde la app a partir de las <strong>{fmtHora24(aperturaInicio)} h</strong> ({VENTANA_INICIO_MIN} min antes
-                del horario). El GPS arranca recién después de iniciar.
+                Lo iniciás desde la app, <strong>estando en el origen</strong> y dentro de la ventana de inicio. El GPS
+                arranca recién después de iniciar. Si no lo iniciás a tiempo, el viaje vence.
               </p>
             )}
+
+            {cancelable && viaje.estado === "CONFIRMADO" && (
+              <div className="cluster">
+                <button
+                  type="button"
+                  className="btn btn--danger"
+                  disabled={enviando}
+                  onClick={() => {
+                    if (window.confirm("¿Cancelar este viaje? Solo podés hacerlo antes de iniciarlo.")) void accion(() => apiPyme.cancelarViajeChofer(idViaje), "Viaje cancelado");
+                  }}
+                >
+                  Cancelar viaje
+                </button>
+              </div>
+            )}
+            {cancelable && viaje.estado === "ASIGNADO" && (
+              <p className="note">Si no podés hacerlo, rechazalo: la PyME lo reasigna a otro chofer.</p>
+            )}
+
+            {viaje.estado === "CANCELADO" && viaje.causa_cancelacion && (
+              <p className="note note--warn">
+                {CAUSA_LABEL[viaje.causa_cancelacion]}
+                {viaje.motivo_cancelacion ? ` · ${viaje.motivo_cancelacion}` : ""}
+              </p>
+            )}
+            {viaje.estado === "VENCIDO" && (
+              <p className="note note--warn">Se cerró la ventana de inicio sin que el viaje arrancara.</p>
+            )}
+            {aviso && <p className="note">{aviso}</p>}
+            {accionError && <p className="error-text">{accionError}</p>}
           </div>
         </div>
 
@@ -149,7 +268,7 @@ export default function ViajeConductorPage() {
           <div className="vd__col">
             <div className="card">
               <p className="card-title">Paradas en orden</p>
-              <p className="card-sub">Cada parada se confirma con el GPS al llegar</p>
+              <p className="card-sub">La primera es el origen: ahí iniciás. Cada parada se confirma con el GPS al llegar</p>
               <div className="timeline">
                 {paradas.map((p) => {
                   const done = p.estado === "ENTREGADO";
@@ -176,54 +295,58 @@ export default function ViajeConductorPage() {
               <div className="kv-grid">
                 <div className="kv">
                   <span>Condiciones</span>
-                  {viaje.condiciones_req.length > 0 ? (
+                  {viaje.condiciones_requeridas.length > 0 ? (
                     <div className="cred-list">
-                      {viaje.condiciones_req.map((c) => <span key={c.condicion} className="cond">{etiquetaCondicion(c.condicion)}</span>)}
+                      {viaje.condiciones_requeridas.map((c) => <span key={c} className="cond">{etiquetaCondicion(c)}</span>)}
                     </div>
                   ) : <strong>Ninguna especial</strong>}
                 </div>
                 <div className="kv">
-                  <span>Indicaciones del cliente</span>
+                  <span>Indicaciones de la PyME</span>
                   <strong className="kv__texto">{viaje.descripcion || "—"}</strong>
                 </div>
+              </div>
+            </div>
+
+            <div className="card">
+              <p className="card-title">Historial de estados</p>
+              <div className="timeline">
+                {viaje.historial_estados.map((h) => (
+                  <div className="tl-item" key={h.id_historial}>
+                    <div className="tl-marker">
+                      <span className="tl-marker__dot done" />
+                      <span className="tl-marker__line" />
+                    </div>
+                    <div className="tl-body">
+                      <strong>{ESTADO_LABEL[h.estado] ?? h.estado}</strong>
+                      <span>{ORIGEN_LABEL[h.origen] ?? h.origen}</span>
+                    </div>
+                    <div className="tl-time">{fmtDate(h.fecha)} · {fmtTime(h.fecha)}</div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
 
           <div className="vd__col">
             <div className="card">
-              <p className="card-title">Cliente</p>
-              {viaje.cliente ? (
-                <>
-                  <p className="vd__persona">
-                    {viaje.cliente.usuario.nombre} {viaje.cliente.usuario.apellido}
-                  </p>
-                  {viaje.cliente.usuario.telefono ? (
-                    <ContactoConductor telefono={viaje.cliente.usuario.telefono} />
-                  ) : viaje.cliente.usuario.email ? (
-                    <a href={`mailto:${viaje.cliente.usuario.email}`} className="contacto__btn contacto__btn--fit">
-                      <Mail size={14} /> {viaje.cliente.usuario.email}
-                    </a>
-                  ) : (
-                    <p className="contacto__vacio">Sin datos de contacto</p>
-                  )}
-                </>
-              ) : <p className="contacto__vacio">—</p>}
+              <p className="card-title">PyME</p>
+              <p className="vd__persona">{viaje.organizacion.nombre}</p>
+              <p className="contacto__vacio">Pedido por {viaje.creador.nombre} {viaje.creador.apellido}</p>
             </div>
 
             <div className="card">
-              <p className="card-title">Vehículo asignado</p>
+              <p className="card-title">Vehículo</p>
               {viaje.vehiculo ? (
                 <div className="kv-grid">
                   <div className="kv"><span>Patente</span><strong className="patente">{viaje.vehiculo.patente}</strong></div>
                   <div className="kv"><span>Tipo</span><strong>{etiquetaTipoVehiculo(viaje.vehiculo.tipo_vehiculo)}</strong></div>
                   <div className="kv"><span>Modelo</span><strong>{viaje.vehiculo.marca} {viaje.vehiculo.modelo}</strong></div>
-                  <div className="kv"><span>Empresa</span><strong>{viaje.empresa?.nombre ?? "Independiente"}</strong></div>
                 </div>
-              ) : <p className="contacto__vacio">Sin vehículo asignado</p>}
+              ) : <p className="contacto__vacio">Lo elegís al confirmar el viaje</p>}
             </div>
 
-            {viaje.precio_real != null && viaje.precio_real !== viaje.precio_estimado && (
+            {viaje.precio_real != null && viaje.precio_estimado != null && viaje.precio_real !== viaje.precio_estimado && (
               <div className="card">
                 <p className="card-title">Ajuste al cierre</p>
                 <div className="billing-rows">

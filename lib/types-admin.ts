@@ -153,7 +153,16 @@ export interface AdminViajeListItem {
   creado_en: string;
   cliente: { usuario: { nombre: string; apellido: string; email: string } } | null;
   conductor: { usuario: { nombre: string; apellido: string } } | null;
+  /** PyME dueña del viaje; `null` en los del marketplace (dormido). */
+  organizacion?: AdminOrganizacionViaje | null;
   _count: { paradas: number };
+}
+
+export interface AdminOrganizacionViaje {
+  id_organizacion: number;
+  nombre: string;
+  cuit: string;
+  estado: "TRIAL" | "ACTIVA" | "SUSPENDIDA";
 }
 
 export interface AdminViajesResponse {
@@ -176,6 +185,10 @@ export interface AdminViajeDetalle {
   motivo_cancelacion: string | null;
   cancelado_por_admin_id: number | null;
   cancelado_por_admin: { nombre: string; apellido: string } | null;
+  organizacion?: AdminOrganizacionViaje | null;
+  creador?: { id_usuario: number; nombre: string; apellido: string; email: string } | null;
+  /** CHOFER | ORGANIZACION | ADMIN | DESVINCULACION. `null` si no está cancelado. */
+  causa_cancelacion?: "CHOFER" | "ORGANIZACION" | "ADMIN" | "DESVINCULACION" | null;
   fecha_programada: string;
   creado_en: string;
   paradas: {

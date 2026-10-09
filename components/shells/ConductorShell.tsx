@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { Navigation, ClipboardList, Truck, LogOut } from "lucide-react";
+import { Building2, ClipboardList, Truck, LogOut } from "lucide-react";
 import TemaToggle from "@/components/TemaToggle";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth-server";
@@ -12,8 +12,9 @@ import AppShell from "@/components/shells/AppShell";
 import Isotipo from "@/components/Isotipo";
 
 const navItems = [
-  { href: "/conductor",               label: "Viajes disponibles", Icon: Navigation,    tambien: [] as string[] },
+  // "Viajes disponibles" (marketplace) sigue en `/conductor/disponibles`, fuera del menú: ver `lib/flags.ts`.
   { href: "/conductor/mis-viajes",    label: "Mis viajes",         Icon: ClipboardList, tambien: ["/conductor/viajes/"] },
+  { href: "/conductor/pymes",         label: "Mis PyMEs",          Icon: Building2,     tambien: [] as string[] },
   { href: "/conductor/mis-vehiculos", label: "Mis vehículos",      Icon: Truck,         tambien: ["/conductor/registro-vehiculo"] },
 ];
 

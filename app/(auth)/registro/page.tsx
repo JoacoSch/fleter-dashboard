@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { MARKETPLACE_HABILITADO } from "@/lib/flags";
 import { useRouter } from "next/navigation";
 import { Building2, Truck, Warehouse, ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -55,13 +56,15 @@ export default function RegistroPage() {
           <Link href="/registro/conductor" className="option-card">
             <span className="option-card__icon"><Truck size={22} /></span>
             <span className="option-card__title">Soy conductor</span>
-            <span className="option-card__desc">Hago viajes con mi vehículo, propio o de una empresa fletera.</span>
+            <span className="option-card__desc">Hago los viajes que me asignan las PyMEs con mi vehículo.</span>
           </Link>
-          <Link href="/registro/gerente" className="option-card">
-            <span className="option-card__icon"><Warehouse size={22} /></span>
-            <span className="option-card__title">Tengo una empresa fletera</span>
-            <span className="option-card__desc">Administro flota y conductores y distribuyo los viajes.</span>
-          </Link>
+          {MARKETPLACE_HABILITADO && (
+            <Link href="/registro/gerente" className="option-card">
+              <span className="option-card__icon"><Warehouse size={22} /></span>
+              <span className="option-card__title">Tengo una empresa fletera</span>
+              <span className="option-card__desc">Administro flota y conductores y distribuyo los viajes.</span>
+            </Link>
+          )}
         </div>
 
         <p className="auth-footer mt-32">

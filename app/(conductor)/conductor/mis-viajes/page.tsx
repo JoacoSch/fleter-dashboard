@@ -1,82 +1,87 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { CalendarClock, Radio, History } from "lucide-react";
-import { api } from "@/lib/api";
-import { esEnCurso, esProximo } from "@/lib/estados";
+import { CalendarClock, History, Radio, BellRing } from "lucide-react";
+import { apiPyme } from "@/lib/api-pyme";
+import { useSocket } from "@/hooks/useSocket";
+import { esEnCurso } from "@/lib/estados";
 import TripCard, { type TripCardViaje } from "@/components/conductor/TripCard";
+import type { ViajePyme } from "@/lib/types-pyme";
 
-/** Forma de `GET /api/viajes/mis-viajes-conductor` (contrato). */
-interface MiViaje extends TripCardViaje {
-  estado: string;
-  creado_en: string;
-  paradas: { orden: number; direccion: string; estado?: string; fecha_entrega?: string | null }[];
-  cliente: { usuario: { nombre: string; apellido: string; telefono?: string | null } };
-}
-
-/** Lo que el listado no trae y sí trae `GET /api/viajes/:id`. */
-interface Extra {
-  ruta_planeada: [number, number][] | null;
-  duracion_estimada: number | null;
-}
-
-type Tab = "proximos" | "en_curso" | "historial";
+type Tab = "por_confirmar" | "confirmados" | "en_curso" | "historial";
 
 const TABS: { key: Tab; label: string; Icon: typeof Radio }[] = [
+  { key: "por_confirmar", label: "Por confirmar", Icon: BellRing },
+  { key: "confirmados", label: "Confirmados", Icon: CalendarClock },
   { key: "en_curso", label: "En curso", Icon: Radio },
-  { key: "proximos", label: "Próximos", Icon: CalendarClock },
   { key: "historial", label: "Historial", Icon: History },
 ];
 
 const VACIO: Record<Tab, { titulo: string; texto: string }> = {
+  por_confirmar: { titulo: "Nada por confirmar", texto: "Cuando una PyME te asigne un viaje, aparece acá para que lo confirmes con tu vehículo o lo rechaces." },
+  confirmados: { titulo: "No tenés viajes confirmados", texto: "Los viajes que confirmes quedan acá hasta que los inicies desde la app, en el origen." },
   en_curso: { titulo: "Nada en curso", texto: "Cuando inicies un viaje desde la app lo vas a ver acá." },
-  proximos: { titulo: "No tenés viajes por hacer", texto: "Los viajes que aceptes aparecen acá con fecha, hora, recorrido y tarifa." },
-  historial: { titulo: "Todavía no hiciste viajes", texto: "Los viajes finalizados y cancelados quedan guardados acá." },
+  historial: { titulo: "Todavía no hiciste viajes", texto: "Los viajes finalizados, cancelados, rechazados y vencidos quedan guardados acá." },
 };
 
+/** El detalle de la PyME trae direcciones nulables; la tarjeta las espera completas. */
+function aCard(v: ViajePyme): TripCardViaje {
+  return {
+    id_viaje: v.id_viaje,
+    zona: v.zona as TripCardViaje["zona"],
+    precio_estimado: v.precio_estimado,
+    precio_real: v.precio_real,
+    fecha_programada: v.fecha_programada,
+    estado: v.estado,
+    descripcion: v.descripcion,
+    paradas: v.paradas.map((p) => ({ ...p, direccion: p.direccion ?? "Sin dirección" })),
+    condiciones_req: v.condiciones_requeridas.map((condicion) => ({ condicion })),
+    organizacion: v.organizacion,
+  };
+}
+
 export default function MisViajesPage() {
-  const [viajes, setViajes] = useState<MiViaje[]>([]);
-  const [extras, setExtras] = useState<Record<number, Extra>>({});
+  const [viajes, setViajes] = useState<ViajePyme[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tabElegida, setTabElegida] = useState<Tab | null>(null);
+  const { socket } = useSocket();
 
   useEffect(() => {
-    api.get<MiViaje[]>("/api/viajes/mis-viajes-conductor")
-      .then((data) => {
-        setViajes(data);
-        // Sólo para lo que falta hacer: son pocos y es donde importan km y duración.
-        const pendientes = data.filter((v) => esProximo(v.estado) || esEnCurso(v.estado));
-        return Promise.allSettled(
-          pendientes.map((v) => api.get<Extra>(`/api/viajes/${v.id_viaje}`).then((d) => [v.id_viaje, d] as const)),
-        );
-      })
-      .then((res) => {
-        const mapa: Record<number, Extra> = {};
-        for (const r of res) {
-          if (r.status === "fulfilled") {
-            const [id, d] = r.value;
-            mapa[id] = { ruta_planeada: d.ruta_planeada ?? null, duracion_estimada: d.duracion_estimada ?? null };
-          }
-        }
-        setExtras(mapa);
-      })
+    apiPyme
+      .viajesChofer()
+      .then(setViajes)
       .catch((e) => setError(e instanceof Error ? e.message : "No se pudieron cargar los viajes"))
       .finally(() => setLoading(false));
   }, []);
 
+  // El chofer recibe todo por su sala personal: ante cualquier cambio se relee la lista.
+  useEffect(() => {
+    if (!socket) return;
+    const refrescar = () => void apiPyme.viajesChofer().then(setViajes).catch(() => {});
+    const eventos = ["viaje:asignado", "viaje:desasignado", "viaje:editado", "viaje:cancelado", "viaje:vencido"];
+    for (const ev of eventos) socket.on(ev, refrescar);
+    return () => {
+      for (const ev of eventos) socket.off(ev, refrescar);
+    };
+  }, [socket]);
+
   const grupos = useMemo(() => {
-    const porFecha = (a: MiViaje, b: MiViaje) => new Date(a.fecha_programada).getTime() - new Date(b.fecha_programada).getTime();
+    const porFecha = (a: ViajePyme, b: ViajePyme) => new Date(a.fecha_programada).getTime() - new Date(b.fecha_programada).getTime();
     return {
+      por_confirmar: viajes.filter((v) => v.estado === "ASIGNADO").sort(porFecha),
+      confirmados: viajes.filter((v) => v.estado === "CONFIRMADO").sort(porFecha),
       en_curso: viajes.filter((v) => esEnCurso(v.estado)).sort(porFecha),
-      proximos: viajes.filter((v) => esProximo(v.estado)).sort(porFecha),
-      historial: viajes.filter((v) => !esEnCurso(v.estado) && !esProximo(v.estado)).sort((a, b) => porFecha(b, a)),
+      historial: viajes
+        .filter((v) => ["FINALIZADO", "CANCELADO", "RECHAZADO", "VENCIDO"].includes(v.estado))
+        .sort((a, b) => porFecha(b, a)),
     };
   }, [viajes]);
 
-  // Por defecto: lo que está pasando ahora; si no hay, lo que viene.
-  const tab: Tab = tabElegida ?? (grupos.en_curso.length > 0 ? "en_curso" : "proximos");
+  // Por defecto: lo que pide acción; si no hay, lo que está pasando; si no, lo que viene.
+  const tab: Tab =
+    tabElegida ??
+    (grupos.por_confirmar.length > 0 ? "por_confirmar" : grupos.en_curso.length > 0 ? "en_curso" : "confirmados");
   const lista = grupos[tab];
 
   return (
@@ -84,9 +89,8 @@ export default function MisViajesPage() {
       <div className="section-header">
         <div>
           <h2>Mis viajes</h2>
-          <p>Los viajes que aceptaste: cuándo, por dónde y por cuánto</p>
+          <p>Los viajes que te asignan las PyMEs: confirmalos con tu vehículo y seguí el recorrido</p>
         </div>
-        <Link href="/conductor" className="btn">Buscar viajes disponibles</Link>
       </div>
 
       <div className="tabs" role="tablist">
@@ -108,9 +112,7 @@ export default function MisViajesPage() {
       {error && <div className="error-banner">{error}</div>}
 
       <div className="trip-cards">
-        {loading && Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="trip-card skeleton" />
-        ))}
+        {loading && Array.from({ length: 2 }).map((_, i) => <div key={i} className="trip-card skeleton" />)}
 
         {!loading && !error && lista.length === 0 && (
           <div className="empty-state">
@@ -119,17 +121,18 @@ export default function MisViajesPage() {
           </div>
         )}
 
-        {!loading && lista.map((v) => (
-          <TripCard
-            key={v.id_viaje}
-            viaje={v}
-            href={`/conductor/viajes/${v.id_viaje}`}
-            ruta={extras[v.id_viaje]?.ruta_planeada}
-            duracionEstimada={extras[v.id_viaje]?.duracion_estimada}
-            calcularKm={tab !== "historial"}
-            mostrarEstado
-          />
-        ))}
+        {!loading &&
+          lista.map((v) => (
+            <TripCard
+              key={v.id_viaje}
+              viaje={aCard(v)}
+              href={`/conductor/viajes/${v.id_viaje}`}
+              ruta={null}
+              duracionEstimada={v.duracion_estimada}
+              calcularKm={tab !== "historial"}
+              mostrarEstado
+            />
+          ))}
       </div>
     </div>
   );

@@ -165,6 +165,7 @@ export interface ViajePyme {
 }
 
 export type GrupoViajePyme = "activos" | "en_curso" | "historial";
+export type GrupoViajeChofer = "asignados" | "confirmados" | "en_curso" | "historial";
 
 export interface ParadaNueva {
   lat: number;

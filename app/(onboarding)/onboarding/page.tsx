@@ -5,20 +5,9 @@ import { useRouter } from "next/navigation";
 import AuthShell from "@/components/AuthShell";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/lib/api";
+import { mensajeCanje } from "@/lib/canje";
 import { apiPyme } from "@/lib/api-pyme";
 import { codigoCompleto, formatCodigoInvitacion } from "@/lib/pyme";
-
-/** Mensaje para el usuario según el status del canje (ver contrato: POST /api/invitaciones/canjear). */
-function mensajeCanje(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.status === 429) return "Demasiados intentos. Probá de nuevo en unos minutos.";
-    if (err.status === 503) return "Las invitaciones no están disponibles en este momento.";
-    if (err.status === 409) return "Ya pertenecés a una PyME.";
-    if (err.status === 400) return "El código no es válido: puede haber vencido, estar usado o ser de otro tipo.";
-    return err.message;
-  }
-  return "No se pudo canjear el código";
-}
 
 export default function OnboardingPage() {
   const router = useRouter();
