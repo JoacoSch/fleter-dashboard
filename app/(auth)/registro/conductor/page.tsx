@@ -13,11 +13,9 @@ const HOY = hoyISO();
 const ANIO = new Date().getFullYear();
 
 /**
- * Registro del conductor en pasos. Los tres primeros son este formulario; el
- * cuarto (vehículo) es `/conductor/registro-vehiculo?onboarding=1`, que ya
- * necesita sesión. Sin vehículo el chofer no puede confirmar ningún viaje
- * (contrato, `POST /api/choferes/viajes/:id/confirmar`), por eso el vehículo es parte del
- * registro y no un "después".
+ * Registro del conductor en tres pasos. El vehículo ya no se pide acá: se carga
+ * después desde "Mis vehículos" (hace falta uno para confirmar un viaje, no para
+ * registrarse). Al terminar va a `/conductor`, que le pide el código de su PyME.
  */
 export default function RegistroConductorPage() {
   const { registerConductor } = useAuth();
@@ -67,7 +65,7 @@ export default function RegistroConductorPage() {
         telefono: form.telefono || undefined,
         licencia_vencimiento: new Date(form.licencia_vencimiento).toISOString(),
       });
-      router.push("/conductor/registro-vehiculo?onboarding=1");
+      router.push("/conductor");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al registrarse");
     } finally {
@@ -90,7 +88,7 @@ export default function RegistroConductorPage() {
         <ArrowLeft size={14} /> Cambiar perfil
       </Link>
       <h1 className="auth-title">Registrate como conductor</h1>
-      <p className="auth-subtitle">Son cuatro pasos. Tu vehículo lo cargás al final.</p>
+      <p className="auth-subtitle">Son tres pasos. Tu vehículo lo cargás después, desde Mis vehículos.</p>
 
       <Stepper pasos={PASOS_REGISTRO_CONDUCTOR} actual={paso} />
 
@@ -180,7 +178,7 @@ export default function RegistroConductorPage() {
             </p>
           )}
           <button type="submit" className="btn btn--primary btn--lg" disabled={loading}>
-            {paso < 2 ? "Continuar" : loading ? "Creando cuenta..." : "Crear cuenta y cargar vehículo"}
+            {paso < 2 ? "Continuar" : loading ? "Creando cuenta..." : "Crear cuenta"}
           </button>
         </div>
       </form>

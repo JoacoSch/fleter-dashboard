@@ -1,0 +1,334 @@
+{
+  "version": 3,
+  "pages404": true,
+  "appType": "app",
+  "caseSensitive": false,
+  "basePath": "",
+  "redirects": [
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
+      "internal": true,
+      "priority": true,
+      "statusCode": 308,
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))/$"
+    }
+  ],
+  "headers": [],
+  "onMatchHeaders": [],
+  "rewrites": {
+    "beforeFiles": [],
+    "afterFiles": [],
+    "fallback": []
+  },
+  "dynamicRoutes": [
+    {
+      "page": "/admin/usuarios/[id]",
+      "regex": "^/admin/usuarios/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/admin/usuarios/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/admin/viajes/[id]",
+      "regex": "^/admin/viajes/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/admin/viajes/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/conductor/viajes/[id]",
+      "regex": "^/conductor/viajes/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/conductor/viajes/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/gerente/viajes/[id]",
+      "regex": "^/gerente/viajes/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/gerente/viajes/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/viajes/[id]",
+      "regex": "^/viajes/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/viajes/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/viajes/[id]/editar",
+      "regex": "^/viajes/([^/]+?)/editar(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/viajes/(?<nxtPid>[^/]+?)/editar(?:/)?$"
+    }
+  ],
+  "staticRoutes": [
+    {
+      "page": "/",
+      "regex": "^/(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/(?:/)?$"
+    },
+    {
+      "page": "/_global-error",
+      "regex": "^/_global\\-error(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_global\\-error(?:/)?$"
+    },
+    {
+      "page": "/_not-found",
+      "regex": "^/_not\\-found(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_not\\-found(?:/)?$"
+    },
+    {
+      "page": "/admin",
+      "regex": "^/admin(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin(?:/)?$"
+    },
+    {
+      "page": "/admin/usuarios",
+      "regex": "^/admin/usuarios(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/usuarios(?:/)?$"
+    },
+    {
+      "page": "/admin/viajes",
+      "regex": "^/admin/viajes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/admin/viajes(?:/)?$"
+    },
+    {
+      "page": "/api/analytics/cliente/resumen",
+      "regex": "^/api/analytics/cliente/resumen(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/analytics/cliente/resumen(?:/)?$"
+    },
+    {
+      "page": "/api/auth/cookie",
+      "regex": "^/api/auth/cookie(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/cookie(?:/)?$"
+    },
+    {
+      "page": "/api/facturacion/cliente",
+      "regex": "^/api/facturacion/cliente(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/facturacion/cliente(?:/)?$"
+    },
+    {
+      "page": "/apple-icon.png",
+      "regex": "^/apple\\-icon\\.png(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/apple\\-icon\\.png(?:/)?$"
+    },
+    {
+      "page": "/choferes",
+      "regex": "^/choferes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/choferes(?:/)?$"
+    },
+    {
+      "page": "/conductor",
+      "regex": "^/conductor(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/conductor(?:/)?$"
+    },
+    {
+      "page": "/conductor/disponibles",
+      "regex": "^/conductor/disponibles(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/conductor/disponibles(?:/)?$"
+    },
+    {
+      "page": "/conductor/mis-vehiculos",
+      "regex": "^/conductor/mis\\-vehiculos(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/conductor/mis\\-vehiculos(?:/)?$"
+    },
+    {
+      "page": "/conductor/mis-viajes",
+      "regex": "^/conductor/mis\\-viajes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/conductor/mis\\-viajes(?:/)?$"
+    },
+    {
+      "page": "/conductor/pymes",
+      "regex": "^/conductor/pymes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/conductor/pymes(?:/)?$"
+    },
+    {
+      "page": "/conductor/registro-vehiculo",
+      "regex": "^/conductor/registro\\-vehiculo(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/conductor/registro\\-vehiculo(?:/)?$"
+    },
+    {
+      "page": "/contacto",
+      "regex": "^/contacto(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/contacto(?:/)?$"
+    },
+    {
+      "page": "/equipo",
+      "regex": "^/equipo(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/equipo(?:/)?$"
+    },
+    {
+      "page": "/facturacion",
+      "regex": "^/facturacion(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/facturacion(?:/)?$"
+    },
+    {
+      "page": "/favicon.ico",
+      "regex": "^/favicon\\.ico(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/favicon\\.ico(?:/)?$"
+    },
+    {
+      "page": "/gerente",
+      "regex": "^/gerente(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/gerente(?:/)?$"
+    },
+    {
+      "page": "/gerente/conductores",
+      "regex": "^/gerente/conductores(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/gerente/conductores(?:/)?$"
+    },
+    {
+      "page": "/gerente/empresa",
+      "regex": "^/gerente/empresa(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/gerente/empresa(?:/)?$"
+    },
+    {
+      "page": "/gerente/flota",
+      "regex": "^/gerente/flota(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/gerente/flota(?:/)?$"
+    },
+    {
+      "page": "/gerente/viajes",
+      "regex": "^/gerente/viajes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/gerente/viajes(?:/)?$"
+    },
+    {
+      "page": "/icon.svg",
+      "regex": "^/icon\\.svg(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/icon\\.svg(?:/)?$"
+    },
+    {
+      "page": "/login",
+      "regex": "^/login(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/login(?:/)?$"
+    },
+    {
+      "page": "/onboarding",
+      "regex": "^/onboarding(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/onboarding(?:/)?$"
+    },
+    {
+      "page": "/opengraph-image-pwu6ef.png",
+      "regex": "^/opengraph\\-image\\-pwu6ef\\.png(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/opengraph\\-image\\-pwu6ef\\.png(?:/)?$"
+    },
+    {
+      "page": "/panel",
+      "regex": "^/panel(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/panel(?:/)?$"
+    },
+    {
+      "page": "/pedir-viaje",
+      "regex": "^/pedir\\-viaje(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/pedir\\-viaje(?:/)?$"
+    },
+    {
+      "page": "/perfil",
+      "regex": "^/perfil(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/perfil(?:/)?$"
+    },
+    {
+      "page": "/recuperar",
+      "regex": "^/recuperar(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/recuperar(?:/)?$"
+    },
+    {
+      "page": "/registro",
+      "regex": "^/registro(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/registro(?:/)?$"
+    },
+    {
+      "page": "/registro/conductor",
+      "regex": "^/registro/conductor(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/registro/conductor(?:/)?$"
+    },
+    {
+      "page": "/registro/gerente",
+      "regex": "^/registro/gerente(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/registro/gerente(?:/)?$"
+    },
+    {
+      "page": "/twitter-image-pwu6ef.png",
+      "regex": "^/twitter\\-image\\-pwu6ef\\.png(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/twitter\\-image\\-pwu6ef\\.png(?:/)?$"
+    },
+    {
+      "page": "/viaje-activo",
+      "regex": "^/viaje\\-activo(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/viaje\\-activo(?:/)?$"
+    },
+    {
+      "page": "/viajes",
+      "regex": "^/viajes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/viajes(?:/)?$"
+    }
+  ],
+  "dataRoutes": [],
+  "rsc": {
+    "header": "rsc",
+    "varyHeader": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+    "prefetchHeader": "next-router-prefetch",
+    "didPostponeHeader": "x-nextjs-postponed",
+    "contentTypeHeader": "text/x-component",
+    "suffix": ".rsc",
+    "prefetchSegmentHeader": "next-router-segment-prefetch",
+    "prefetchSegmentSuffix": ".segment.rsc",
+    "prefetchSegmentDirSuffix": ".segments",
+    "clientParamParsing": false,
+    "dynamicRSCPrerender": false
+  },
+  "rewriteHeaders": {
+    "pathHeader": "x-nextjs-rewritten-path",
+    "queryHeader": "x-nextjs-rewritten-query"
+  }
+}

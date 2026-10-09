@@ -19,4 +19,4 @@ export default function Stepper({ pasos, actual }: { pasos: string[]; actual: nu
   );
 }
 
-export const PASOS_REGISTRO_CONDUCTOR = ["Datos personales", "Licencia", "Cuenta", "Vehículo"];
+export const PASOS_REGISTRO_CONDUCTOR = ["Datos personales", "Licencia", "Cuenta"];

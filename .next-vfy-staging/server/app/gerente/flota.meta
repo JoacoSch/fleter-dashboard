@@ -1,0 +1,18 @@
+{
+  "status": 404,
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(gerente)/layout,_N_T_/(gerente)/gerente/layout,_N_T_/(gerente)/gerente/flota/layout,_N_T_/(gerente)/gerente/flota/page,_N_T_/gerente/flota"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/!KGdlcmVudGUp/gerente/flota/__PAGE__",
+    "/!KGdlcmVudGUp/gerente/flota",
+    "/!KGdlcmVudGUp/gerente",
+    "/!KGdlcmVudGUp",
+    "/_index",
+    "/_head"
+  ]
+}

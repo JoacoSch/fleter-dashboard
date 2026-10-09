@@ -1,0 +1,3 @@
+module.exports=[50640,(a,b,c)=>{"use strict";Object.defineProperty(c,"__esModule",{value:!0}),Object.defineProperty(c,"InvariantError",{enumerable:!0,get:function(){return d}});class d extends Error{constructor(a,b){super(`Invariant: ${a.endsWith(".")?a:a+"."} This is a bug in Next.js.`,b),this.name="InvariantError"}}},21032,a=>{"use strict";var b=a.i(7997);a.i(70396);var c=a.i(73727),d=a.i(18110);async function e({children:a}){return(await (0,d.requireRole)("CLIENTE")).organizacion&&(0,c.redirect)("/panel"),(0,b.jsx)(b.Fragment,{children:a})}a.s(["default",0,e])},20991,a=>{a.n(a.i(21032))}];
+
+//# sourceMappingURL=_03.80k3._.js.map

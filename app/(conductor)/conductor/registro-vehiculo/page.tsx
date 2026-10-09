@@ -1,52 +1,32 @@
 "use client";
 
-import { Suspense, useState } from "react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import VehiculoForm from "@/components/conductor/VehiculoForm";
-import Stepper, { PASOS_REGISTRO_CONDUCTOR } from "@/components/Stepper";
 
-function RegistroVehiculo() {
+export default function RegistroVehiculoPage() {
   const router = useRouter();
-  const onboarding = useSearchParams().get("onboarding") === "1";
   const [toast, setToast] = useState<string | null>(null);
 
   function guardado(_: unknown, habiaFoto: boolean) {
     setToast(habiaFoto ? "Vehículo registrado (sin foto)" : "Vehículo registrado");
-    setTimeout(() => router.push(onboarding ? "/conductor" : "/conductor/mis-vehiculos"), 1200);
+    setTimeout(() => router.push("/conductor/mis-vehiculos"), 1200);
   }
 
   return (
     <div className="page-medium">
-      {onboarding && <Stepper pasos={PASOS_REGISTRO_CONDUCTOR} actual={3} />}
-
       <div className="section-header">
         <div>
-          <h2>{onboarding ? "Último paso: tu vehículo" : "Registrar vehículo"}</h2>
-          <p>Sin al menos un vehículo no te llega ningún viaje: la elegibilidad depende de lo que tu vehículo puede llevar.</p>
+          <h2>Registrar vehículo</h2>
+          <p>Con un vehículo podés confirmar los viajes que te asignan las PyMEs. Cargá las condiciones que cumple (frágil, refrigerado…) para que te asignen los que corresponden.</p>
         </div>
       </div>
 
       <div className="card card--form">
-        <VehiculoForm onGuardado={guardado} textoGuardar={onboarding ? "Guardar y ver viajes" : "Registrar vehículo"} />
+        <VehiculoForm onGuardado={guardado} textoGuardar="Registrar vehículo" />
       </div>
-
-      {onboarding && (
-        <p className="note note--warn mt-16">
-          Podés <Link href="/conductor" className="auth-link">omitirlo por ahora</Link>, pero hasta que cargues un vehículo la
-          lista de viajes disponibles va a estar vacía.
-        </p>
-      )}
 
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
-  );
-}
-
-export default function RegistroVehiculoPage() {
-  return (
-    <Suspense>
-      <RegistroVehiculo />
-    </Suspense>
   );
 }
