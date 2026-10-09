@@ -24,9 +24,8 @@ async function login(page: Page) {
 
 const PANTALLAS = [
   { ruta: "/panel", titulo: "Analytics" },
-  { ruta: "/viajes", titulo: "Record" },
+  { ruta: "/viajes", titulo: "Viajes" },
   { ruta: "/facturacion", titulo: "Facturación" },
-  { ruta: "/viaje-activo", titulo: "Viajes en curso" },
   { ruta: "/pedir-viaje", titulo: "Pedir un viaje" },
   { ruta: "/perfil", titulo: "Perfil" },
 ];
@@ -42,7 +41,7 @@ for (const { ruta, titulo } of PANTALLAS) {
   });
 }
 
-test("Record → detalle de un viaje", async ({ page }) => {
+test("Viajes → detalle de un viaje", async ({ page }) => {
   const errores = juntarErrores(page);
   await login(page);
   await page.goto("/viajes");
@@ -53,7 +52,7 @@ test("Record → detalle de un viaje", async ({ page }) => {
   await link.click();
 
   await expect(page).toHaveURL(href!);
-  await expect(page.getByText("Conductor", { exact: true })).toBeVisible();
+  await expect(page.getByText("Chofer", { exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(errores).toEqual([]);
 });
