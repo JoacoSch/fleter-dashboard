@@ -36,6 +36,28 @@ Tres tandas de trabajo, todas sobre el árbol sucio:
 **Nada de esto está verificado contra el backend real.** Sigue sin haber una sola
 evidencia en el repo de una corrida end-to-end contra Railway.
 
+## Qué cambió el 09-10 (modelo nuevo: PyME, choferes y viaje interno)
+
+Detalle y límites: **`docs/CAMBIOS-MODELO-NUEVO.md`**. Todo **EXISTE-SIN-PROBAR** contra el
+backend real y sin recorrer en navegador; verificado con `tsc`, lint de lo tocado, Vitest
+(26) y builds MOCK por rol.
+
+| Feature | Archivos | Estado |
+|---|---|---|
+| Identidad: `organizacion` / `organizaciones` en `/auth/me`, guard del huérfano, onboarding | `lib/auth-server.ts`, `hooks/useAuth.tsx`, `app/(onboarding)/**` | EXISTE-SIN-PROBAR |
+| Equipo: datos de la PyME, miembros, invitaciones (código visible una sola vez) | `app/(cliente)/equipo`, `components/CodigoInvitacion.tsx` | EXISTE-SIN-PROBAR |
+| Choferes de la PyME y desvincular | `app/(cliente)/choferes` | EXISTE-SIN-PROBAR |
+| Viajes de la PyME: pedir con asignación directa, lista por grupo, detalle, editar, reasignar, cancelar | `app/(cliente)/{pedir-viaje,viajes}`, `components/ViajeForm.tsx` | EXISTE-SIN-PROBAR |
+| Tiempo real por sala `organizacion:{id}`, varios viajes en curso, avisos | `hooks/useViajeActivo.ts`, `ClienteShell`, `viaje-activo` | EXISTE-SIN-PROBAR |
+| Facturación y Analytics leen de la PyME (los BFF sólo hacen fetch) | `lib/server-pyme.ts`, `app/api/**` | EXISTE-SIN-PROBAR |
+| Chofer: canjear código, Mis PyMEs, Mis viajes, confirmar/rechazar/cancelar | `app/(conductor)/conductor/**` | EXISTE-SIN-PROBAR |
+| Admin: PyME, creador, `causa_cancelacion`, estados nuevos | `app/(admin)/admin/viajes/**` | EXISTE-SIN-PROBAR |
+| Marketplace oculto (gerente, Viajes disponibles, registro de empresas) | `lib/flags.ts` | Build: devuelve 404 |
+
+**Ya no son ciertas:** las filas anteriores sobre el panel del gerente y "Viajes
+disponibles" como flujo vigente (siguen en el código, ocultos), y el vocabulario
+"fletero". El e2e de `cliente.spec.ts` se actualizó pero **no se corrió**.
+
 ## Qué cambió el 15-09 (branch `feat/feedback-ux-15-09`)
 
 Rediseño a partir de un recorrido de la app. Detalle completo, con archivos y

@@ -4,19 +4,24 @@
 > no se implementa: se pregunta.
 
 ## Qué es Fleter
-Fleter administra los fletes de tu PyME: los tuyos y los que te falten. El cliente
-registra sus propios fleteros y Fleter se encarga de coordinación, seguimiento,
-documentación y liquidación. Cuando su flota no da abasto, la app le consigue
-transportistas verificados. Confirmación de entrega por **foto del remito
-conformado**.
+Fleter administra los fletes de tu PyME. La PyME registra a sus **choferes** con un
+código de invitación, les **asigna los viajes directo** y Fleter se encarga de
+coordinación, seguimiento, documentación y liquidación. El marketplace (conseguir
+transportistas externos) está **dormido**. Confirmación de entrega por **foto del
+remito conformado** (en desarrollo).
 
 ## Mi rol
 **Dashboard web (Next.js).** El backend lo hace Persona 1 (Node.js + Express +
 PostgreSQL); el contrato de la API es la fuente de verdad.
 
 Hay **cuatro roles** (`lib/roles.ts`): `CLIENTE`, `CONDUCTOR`, `GERENTE`, `ADMIN`.
-El `GERENTE` es responsable de una **empresa fletera externa**; quien administra la
-plataforma es el `ADMIN`.
+- `CLIENTE` = usuario de una **PyME** (`RESPONSABLE` o `MIEMBRO`). Sin PyME va a `/onboarding`.
+- `CONDUCTOR` = **chofer** vinculado a una o más PyMEs por código.
+- `GERENTE` (empresa fletera externa) está **dormido**: oculto tras `lib/flags.ts`
+  (`NEXT_PUBLIC_MARKETPLACE_HABILITADO`), igual que "Viajes disponibles". Código intacto.
+- `ADMIN` administra la plataforma.
+
+Modelo nuevo (09-10): **`docs/CAMBIOS-MODELO-NUEVO.md`**. Cliente API: `lib/api-pyme.ts`.
 
 ## Stack
 Verificado contra `package.json`:
@@ -50,14 +55,15 @@ hacen fetch. Nada con valor comercial pasa por ahí.
 |---|---|---|
 | F1-cliente | Auth + dashboard analítico de la PyME | Implementado, sin verificar contra backend real |
 | F2-cliente | Viaje activo en tiempo real (banner + mapa) | Implementado, sin verificar contra backend real |
-| F3-gerente | Panel del gerente: reservar y distribuir viajes | Implementado contra `lib/mocks-gerente.ts` |
+| F3-gerente | Panel del gerente: reservar y distribuir viajes | Implementado contra `lib/mocks-gerente.ts`; **dormido** (marketplace) |
+| F6-pyme | Modelo nuevo: PyME, choferes y viaje interno | Implementado en MOCK; sin verificar contra backend real ni en navegador |
 | F4-gerente-stats | Estadísticas históricas del gerente | No empezado |
 | F5-landing | Landing pública en `/` (WebGL + scroll, 10 secciones) | Implementada y desplegada el 24-09; ver `docs/CAMBIOS-LANDING-24-09.md` |
 
 Estado detallado y verificado archivo por archivo: **`ESTADO-REAL.md`**.
 
 **Rutas (desde el 15-09):** `/` es la landing pública (real desde el 24-09, ver `docs/CAMBIOS-LANDING-24-09.md`; `/contacto` es placeholder); el dashboard de
-la PyME está en **`/panel`** (`homeForRole`). Rediseño de auth, PyME y conductor a
+la PyME está en **`/panel`** (equipo en `/equipo`, choferes en `/choferes`) (`homeForRole`). Rediseño de auth, PyME y conductor a
 partir del feedback del 15-09: **`docs/CAMBIOS-UX-15-09.md`**.
 
 ## Archivos de contexto (rutas reales)
@@ -65,7 +71,7 @@ partir del feedback del 15-09: **`docs/CAMBIOS-UX-15-09.md`**.
 - `context/model/context.md` → modelo de datos
 - `context/api-contracts/context.md` → **fuente de verdad** de endpoints REST y eventos Socket.io
 - `context/design-system.md` → tokens, componentes y convenciones CSS
-- `context/tasks/F{N}-{rol}/context.md` → tareas por fase (`F1-cliente`, `F2-cliente`, `F3-gerente`, `F4-gerente-stats`, `devops`)
+- `context/tasks/F{N}-{rol}/context.md` → tareas por fase (`F1-cliente`, `F2-cliente`, `F3-gerente`, `F4-gerente-stats`, `F6-pyme`, `devops`)
 - `context/tasks/_PLANTILLA.md` → **formato obligatorio de toda tarea nueva**
 - `context/tasks/pendiente.md` → datos que el backend todavía no provee
 - `docs/PROPUESTA-CONTRATO.md` → discrepancias entre los tres docs de contrato (propuesta, no aplicada)

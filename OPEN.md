@@ -70,6 +70,13 @@ informativo se reemplaza por ese número o se saca.
 
 ## D4 — POOL PRIVADO · CERRADA
 
+> **09-10-2026 — resuelta por el contrato nuevo del backend.** La PyME **asigna directo**
+> a un chofer vinculado por código de invitación (nivel 1); el marketplace queda dormido
+> (`MARKETPLACE_HABILITADO=false` → 404). La web oculta, sin borrar, el panel del gerente,
+> "Viajes disponibles" y el registro de empresas fleteras (`lib/flags.ts`). El "PENDIENTE
+> URGENTE" de abajo queda **resuelto**: se conserva como historia. Ver
+> `docs/CAMBIOS-MODELO-NUEVO.md`.
+
 Tres niveles:
 
 1. **Flota propia del cliente** — core del MVP.
@@ -79,7 +86,7 @@ Tres niveles:
 Asignación **directa**, no "primero en aceptar".
 Fee **fijo por viaje administrado** en el nivel 1; **porcentaje solo en el nivel 2**.
 
-### ⚠️ PENDIENTE URGENTE — el código construido contradice esta decisión
+### ~~PENDIENTE URGENTE~~ (resuelto el 09-10) — el código construido contradecía esta decisión
 
 Decidido el 19-08: **D4 se aplica, pero no todavía.** Hay pedidos al backend
 atrasados que van primero. Queda anotado acá para que nadie lo "descubra" de nuevo
