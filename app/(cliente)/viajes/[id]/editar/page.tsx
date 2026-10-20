@@ -7,7 +7,8 @@ import { ArrowLeft } from "lucide-react";
 import ViajeForm, { aFechaLocal, type ViajeFormEnvio, type ViajeFormValores } from "@/components/ViajeForm";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
-import type { ViajePyme } from "@/lib/types-pyme";
+import type { Lugar, ViajePyme } from "@/lib/types-pyme";
+import type { ParadaForm } from "@/components/ParadasEditor";
 
 const esCarrera = (e: unknown) => (e as { status?: number })?.status === 409;
 
@@ -17,6 +18,7 @@ export default function EditarViajePage() {
   const idViaje = Number(useParams().id);
   const { id: orgId } = useOrganizacion();
   const [viaje, setViaje] = useState<ViajePyme | null>(null);
+  const [lugares, setLugares] = useState<Lugar[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -25,6 +27,8 @@ export default function EditarViajePage() {
       .viaje(orgId, idViaje)
       .then(setViaje)
       .catch((e) => setError(e instanceof Error ? e.message : "Error al cargar el viaje"));
+    // Sin lugares el formulario funciona igual: las paradas quedan como dirección.
+    apiPyme.lugares(orgId).then(setLugares).catch(() => setLugares([]));
   }, [orgId, idViaje]);
 
   async function guardar(v: ViajeFormEnvio) {
@@ -52,7 +56,7 @@ export default function EditarViajePage() {
   );
 
   if (error) return <div>{volver}<div className="error-banner">{error}</div></div>;
-  if (!viaje) return <div>{volver}<div className="card skeleton" style={{ maxWidth: 560, height: 320 }} /></div>;
+  if (!viaje || !lugares) return <div>{volver}<div className="card skeleton" style={{ maxWidth: 560, height: 320 }} /></div>;
 
   if (viaje.estado !== "ASIGNADO" && viaje.estado !== "CONFIRMADO") {
     return (
@@ -67,7 +71,15 @@ export default function EditarViajePage() {
     fecha: aFechaLocal(new Date(viaje.fecha_programada)),
     paradas: [...viaje.paradas]
       .sort((a, b) => a.orden - b.orden)
-      .map((p) => ({ lat: p.latitud, lng: p.longitud, direccion: p.direccion ?? "" })),
+      .map((p, i): ParadaForm => {
+        const base = { id: i + 1, lat: p.latitud, lng: p.longitud, direccion: p.direccion ?? "" };
+        // Mandar `{ id_lugar }` vuelve a copiar el lugar. Sólo se conserva el vínculo si el lugar sigue
+        // activo y en el mismo punto: si lo movieron después, guardar no tiene que mover esta parada.
+        const l = lugares.find((x) => x.id_lugar === p.id_lugar);
+        return l && l.lat === p.latitud && l.lng === p.longitud
+          ? { ...base, id_lugar: l.id_lugar, nombreLugar: l.nombre }
+          : base;
+      }),
     condiciones: viaje.condiciones_requeridas,
     descripcion: viaje.descripcion ?? "",
   };
@@ -84,7 +96,7 @@ export default function EditarViajePage() {
           El chofer ya lo confirmó. Si guardás cambios, el viaje vuelve a «Asignado» y tiene que confirmarlo de nuevo.
         </p>
       )}
-      <ViajeForm inicial={inicial} submitLabel="Guardar cambios" enviandoLabel="Guardando..." onSubmit={guardar} />
+      <ViajeForm inicial={inicial} lugares={lugares} submitLabel="Guardar cambios" enviandoLabel="Guardando..." onSubmit={guardar} />
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { useSocket } from "@/hooks/useSocket";
 import { apiPyme } from "@/lib/api-pyme";
 import { formatARS, fmtDate } from "@/lib/utils";
 import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
-import { BarChart2, ClipboardList, Truck, FileText, User, LogOut, Users, IdCard } from "lucide-react";
+import { BarChart2, ClipboardList, Truck, FileText, User, LogOut, Users, IdCard, Repeat, MapPin } from "lucide-react";
 import TemaToggle from "@/components/TemaToggle";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth-server";
@@ -113,12 +113,15 @@ export default function ClienteShell({
       avisar(`VJ-${d.id_viaje} venció: el chofer no lo inició a tiempo.`, d.id_viaje);
       refrescar();
     };
+    // Una serie trae un solo evento con todos sus viajes (no un `viaje:asignado` por cada uno).
+    socket.on("serie:asignada", refrescar);
     socket.on("viaje:rechazado", onRechazado);
     socket.on("viaje:cancelado", onCancelado);
     socket.on("viaje:vencido", onVencido);
 
     return () => {
       for (const ev of eventos) socket.off(ev, refrescar);
+      socket.off("serie:asignada", refrescar);
       socket.off("viaje:rechazado", onRechazado);
       socket.off("viaje:cancelado", onCancelado);
       socket.off("viaje:vencido", onVencido);
@@ -159,11 +162,16 @@ export default function ClienteShell({
               suffix: activeViajes.length === 0 ? "Ninguno" as string | undefined : undefined,
               disabled: activeViajes.length === 0,
             },
+            { href: "/series",      label: "Series",       Icon: Repeat,        suffix: undefined as string | undefined, disabled: false },
+            { href: "/lugares",     label: "Lugares",      Icon: MapPin,        suffix: undefined as string | undefined, disabled: false },
             { href: "/facturacion", label: "Facturación",  Icon: FileText,      suffix: undefined as string | undefined, disabled: false },
             { href: "/choferes",    label: "Choferes",     Icon: IdCard,        suffix: undefined as string | undefined, disabled: false },
             { href: "/equipo",      label: "Equipo",       Icon: Users,         suffix: undefined as string | undefined, disabled: false },
           ].map(({ href, label, Icon, suffix, disabled }) => {
-            const isActive = pathname === href || (label === "En curso" && pathname === "/viaje-activo");
+            const isActive =
+              pathname === href ||
+              (label === "En curso" && pathname === "/viaje-activo") ||
+              (href === "/series" && pathname.startsWith("/series/"));
             const showBadge = href === "/viajes" && totalViajes > 0;
             if (disabled) {
               return (

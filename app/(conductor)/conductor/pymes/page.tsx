@@ -30,15 +30,16 @@ export default function MisPymesPage() {
   }, []);
 
   async function desvincular(p: OrganizacionDeChofer) {
-    if (!window.confirm(`¿Desvincularte de ${p.nombre}? Se cancelan tus viajes pendientes y en curso con esa PyME.`)) return;
+    if (!window.confirm(`¿Desvincularte de ${p.nombre}? Se cancelan tus viajes pendientes y en curso con esa PyME, y sus series dejan de asignarte viajes.`)) return;
     setAviso(null);
     try {
       const r = await apiPyme.desvincularmeDe(p.id_organizacion);
       const n = r.viajes_cancelados.length;
+      const ns = r.series_borradas?.length ?? 0;
       setAviso(
-        n === 0
-          ? `Te desvinculaste de ${p.nombre}.`
-          : `Te desvinculaste de ${p.nombre}. Se ${n === 1 ? "canceló 1 viaje" : `cancelaron ${n} viajes`}.`
+        `Te desvinculaste de ${p.nombre}.` +
+          (n > 0 ? ` Se ${n === 1 ? "canceló 1 viaje" : `cancelaron ${n} viajes`}.` : "") +
+          (ns > 0 ? ` Se ${ns === 1 ? "borró 1 serie" : `borraron ${ns} series`}.` : "")
       );
       await Promise.all([cargar(), refreshProfile()]);
     } catch (e) {

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { api } from "@/lib/api";
 import { apiPyme } from "@/lib/api-pyme";
-import type { ViajePyme } from "@/lib/types-pyme";
+import type { TiemposParada, TiemposViaje, ViajePyme } from "@/lib/types-pyme";
 import { getAuthToken } from "@/lib/firebase";
 import { BASE_URL, MOCK } from "@/lib/config";
 
@@ -95,6 +95,10 @@ export interface ViajeFinalizadoPayload {
    */
   desglose: Omit<DesgloseCosto, "es_hora_pico">;
   remito_url: string;
+  /** Paso 3: duración separada en manejo y peón, y los tiempos de cada parada. */
+  estimado?: TiemposViaje | null;
+  real?: TiemposViaje | null;
+  paradas?: (TiemposParada & { id_parada: number; orden: number })[];
 }
 
 /**
@@ -335,8 +339,11 @@ export function useViajeActivo(id_viaje: number, orgId: number | null) {
 
         socket.on(
           "viaje:estado_cambiado",
-          (data: { id_viaje?: number; estado_anterior: string; estado_nuevo: string }) => {
-            if (mio(data)) setEstado(data.estado_nuevo);
+          (data: { id_viaje?: number; estado_anterior: string; estado_nuevo: string; id_parada?: number }) => {
+            if (!mio(data)) return;
+            setEstado(data.estado_nuevo);
+            // Paso 3: llegar a una parada o salir de ella (`id_parada`) cambia sus tiempos: se relee.
+            if (data.id_parada != null) void refetch();
           }
         );
 

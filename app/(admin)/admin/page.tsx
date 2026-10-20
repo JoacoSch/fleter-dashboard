@@ -13,7 +13,7 @@ const ESTADO_LABELS: Record<string, string> = {
   EN_CAMINO_A_ORIGEN: "En camino",
   CARGANDO: "Cargando",
   EN_RUTA: "En ruta",
-  DESCARGANDO: "Descargando",
+  DESCARGANDO: "En parada",
   FINALIZADO: "Finalizado",
   CANCELADO: "Cancelado",
   ASIGNADO: "Asignado (PyME)",

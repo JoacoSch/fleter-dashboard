@@ -2429,6 +2429,41 @@ button.periodo__label { cursor: pointer; }
 .dropzone__text span { font-size: 12px; color: var(--ink-3); }
 .badge-proximo { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--info); background: var(--info-soft); padding: 2px 8px; border-radius: 999px; margin-left: 8px; vertical-align: middle; }
 .badge-vencido { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--err-ink); background: var(--err-soft); padding: 2px 8px; border-radius: 999px; margin-left: 8px; vertical-align: middle; }
+.badge-serie { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--accent-ink); background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; text-decoration: none; }
+.badge-serie:hover { background: var(--accent-softer); }
+
+/* Paradas: lugar guardado elegido en el formulario (Paso 4) */
+.parada-lugar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--accent); background: var(--accent-softer); border-radius: var(--radius-sm); }
+.parada-lugar__icon { color: var(--accent); flex-shrink: 0; }
+.parada-lugar__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.parada-lugar__texto strong { font-size: 13px; color: var(--ink); }
+.parada-lugar__texto span { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parada-lugar__quitar { border: none; background: none; color: var(--ink-3); cursor: pointer; padding: 2px; display: inline-flex; }
+.parada-lugar__select { width: 116px; flex-shrink: 0; font-size: 12.5px; padding: 8px 6px; }
+.tl-lugar { display: inline-flex !important; align-items: center; gap: 3px; font-size: 11px !important; font-weight: 700; color: var(--accent-ink) !important; }
+.tl-lugar--borrado { color: var(--ink-4) !important; }
+
+/* Estimado vs real por parada (Paso 3) */
+.tiempos-table__row { grid-template-columns: 1.6fr 0.8fr 0.8fr 0.8fr 0.9fr; align-items: start; }
+.tiempos-table__real { display: block; color: var(--ink-3); font-size: 12px; margin-top: 2px; }
+.tiempos-table__total { background: var(--surface-2); }
+.tiempos-table__tarde { color: var(--err); font-weight: 600; }
+.tiempos-table__ok { color: var(--ok); font-weight: 600; }
+@media (max-width: 719px) {
+  .tiempos-table { overflow-x: auto; }
+  .tiempos-table__row { min-width: 520px; }
+}
+
+/* Series de viajes (Paso 4) */
+.dias-semana { display: flex; flex-wrap: wrap; gap: 6px; }
+.dia-chip { min-width: 40px; padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 600; cursor: pointer; }
+.dia-chip.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.serie-estado { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
+.serie-estado--ACTIVA { color: var(--ok-ink); background: var(--ok-soft); }
+.serie-estado--CANCELADA { color: var(--ink-3); background: var(--surface-2); }
+.serie-estado--BORRADA { color: var(--err-ink); background: var(--err-soft); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 719px) { .form-row { grid-template-columns: 1fr; } }
 .vd__tags .badge-vencido, .trip-row__estado .badge-vencido { margin-left: 0; }
 .trip-row__estado { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 

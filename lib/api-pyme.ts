@@ -9,10 +9,18 @@ import type {
   GrupoViajePyme,
   InvitacionCreada,
   InvitacionPendiente,
+  EstadoSerie,
+  Lugar,
+  LugarNuevo,
   Miembro,
   Organizacion,
   OrganizacionDeChofer,
+  ResultadoDesvinculacion,
   RolOrganizacion,
+  Serie,
+  SerieCreada,
+  SerieDetalle,
+  SerieNueva,
   TipoInvitacion,
   ViajePyme,
 } from "./types-pyme";
@@ -43,7 +51,7 @@ export const apiPyme = {
     api.post<CanjeCliente | CanjeChofer>("/api/invitaciones/canjear", { codigo }),
   choferes: (id: number) => api.get<Chofer[]>(`/api/organizaciones/${id}/choferes`),
   desvincularChofer: (id: number, idConductor: number) =>
-    api.delete<{ mensaje: string; id_conductor: number; viajes_cancelados: number[] }>(
+    api.delete<ResultadoDesvinculacion & { id_conductor: number }>(
       `/api/organizaciones/${id}/choferes/${idConductor}`
     ),
   viajes: (id: number, filtro?: { grupo?: GrupoViajePyme; estado?: string }) => {
@@ -66,8 +74,27 @@ export const apiPyme = {
     ),
   remito: (id: number, idViaje: number) =>
     api.get<{ remito_url: string }>(`/api/organizaciones/${id}/viajes/${idViaje}/remito`),
+
+  // Lugares guardados (Paso 4)
+  lugares: (id: number) => api.get<Lugar[]>(`/api/organizaciones/${id}/lugares`),
+  crearLugar: (id: number, b: LugarNuevo) => api.post<Lugar>(`/api/organizaciones/${id}/lugares`, b),
+  editarLugar: (id: number, idLugar: number, b: Partial<LugarNuevo>) =>
+    api.put<Lugar>(`/api/organizaciones/${id}/lugares/${idLugar}`, b),
+  borrarLugar: (id: number, idLugar: number) =>
+    api.delete<{ mensaje: string; id_lugar: number }>(`/api/organizaciones/${id}/lugares/${idLugar}`),
+
+  // Series de viajes (Paso 4)
+  series: (id: number, estado?: EstadoSerie) =>
+    api.get<Serie[]>(`/api/organizaciones/${id}/series${estado ? `?estado=${estado}` : ""}`),
+  crearSerie: (id: number, b: SerieNueva) => api.post<SerieCreada>(`/api/organizaciones/${id}/series`, b),
+  serie: (id: number, idSerie: number) => api.get<SerieDetalle>(`/api/organizaciones/${id}/series/${idSerie}`),
+  cancelarSerie: (id: number, idSerie: number) =>
+    api.post<{ mensaje: string; id_serie: number; estado: "CANCELADA"; fecha_baja: string }>(
+      `/api/organizaciones/${id}/series/${idSerie}/cancelar`,
+      {}
+    ),
   desvincularmeDe: (idOrg: number) =>
-    api.delete<{ mensaje: string; id_organizacion: number; viajes_cancelados: number[] }>(
+    api.delete<ResultadoDesvinculacion & { id_organizacion: number }>(
       `/api/choferes/mis-organizaciones/${idOrg}`
     ),
   viajesChofer: (grupo?: GrupoViajeChofer) =>

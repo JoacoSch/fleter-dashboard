@@ -3,12 +3,22 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Radio, FileDown } from "lucide-react";
+import { ArrowLeft, Radio, FileDown, Repeat, MapPin } from "lucide-react";
 import { apiPyme } from "@/lib/api-pyme";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { formatARS, fmtDate, fmtTime, formatDuracion } from "@/lib/utils";
 import { ESTADO_LABEL, ESTADO_LABEL_ACTIVO, ESTADOS_TERMINALES, esFinalizado, esEnCurso, esProximo } from "@/lib/estados";
-import { ordenarParadas, separarDireccion, formatKm, fmtDiaLargo, fmtHora24, PUNTUALIDAD_LABEL } from "@/lib/viajes";
+import {
+  ordenarParadas,
+  separarDireccion,
+  formatKm,
+  fmtDiaLargo,
+  fmtHora24,
+  formatHoras,
+  formatDiferencia,
+  formatMin,
+  PUNTUALIDAD_LABEL,
+} from "@/lib/viajes";
 import { etiquetaTipoVehiculo, etiquetaCondicion } from "@/lib/vehiculos";
 import MapaRuta from "@/components/MapaRuta";
 import ContactoConductor from "@/components/ContactoConductor";
@@ -162,6 +172,10 @@ export default function ViajeDetallePage() {
     viaje.precio_real != null && viaje.precio_estimado != null ? viaje.precio_real - viaje.precio_estimado : null;
   const overTime =
     viaje.duracion_real != null && viaje.duracion_estimada != null && viaje.duracion_real > viaje.duracion_estimada;
+  // Paso 3: la distancia planificada la informa el backend; la del mapa queda para viajes viejos.
+  const kmBackend = viaje.estimado?.distancia_km ?? null;
+  const kmPlan = kmBackend ?? kmRuta;
+  const conTiempos = paradas.some((p) => p.llegada_estimada != null);
   const conductor = viaje.conductor;
   const modificable = viaje.estado === "ASIGNADO" || viaje.estado === "CONFIRMADO";
   const cancelable = !ESTADOS_TERMINALES.includes(viaje.estado);
@@ -182,6 +196,11 @@ export default function ViajeDetallePage() {
               {esProximo(viaje.estado) && <span className="badge-proximo">Próximo</span>}
               {viaje.vencido && <span className="badge-vencido">Vencido</span>}
               <span className={`zone-tag ${viaje.zona}`}>{viaje.zona}</span>
+              {viaje.id_serie != null && (
+                <Link href={`/series/${viaje.id_serie}`} className="badge-serie" title="Este viaje es parte de una serie">
+                  <Repeat size={11} /> Serie #{viaje.id_serie}
+                </Link>
+              )}
               <span className="trip-row__id">VJ-{viaje.id_viaje}</span>
             </div>
             <p className="vd__when">{fmtDiaLargo(fecha)} · {fmtHora24(fecha)} h</p>
@@ -313,18 +332,31 @@ export default function ViajeDetallePage() {
           <div className="stat">
             <p className="stat__label">Duración estimada</p>
             <p className={`stat__value${viaje.duracion_estimada == null ? " stat__value--muted" : ""}`}>{formatDuracion(viaje.duracion_estimada)}</p>
+            {viaje.estimado && (
+              <p className="stat__hint">Manejo {formatHoras(viaje.estimado.manejo_horas)} · peón {formatHoras(viaje.estimado.peon_horas)}</p>
+            )}
           </div>
           <div className="stat">
             <p className="stat__label">Duración real</p>
             <p className={`stat__value${viaje.duracion_real == null ? " stat__value--muted" : overTime ? " stat__value--err" : ""}`}>
               {formatDuracion(viaje.duracion_real)}
             </p>
-            {viaje.duracion_real == null && <p className="stat__hint">Al cerrar el viaje</p>}
+            {viaje.real ? (
+              <p className="stat__hint">Manejo {formatHoras(viaje.real.manejo_horas)} · peón {formatHoras(viaje.real.peon_horas)}</p>
+            ) : (
+              viaje.duracion_real == null && <p className="stat__hint">Al cerrar el viaje</p>
+            )}
           </div>
           <div className="stat">
             <p className="stat__label">Km del recorrido</p>
-            <p className={`stat__value${kmRuta == null ? " stat__value--muted" : ""}`}>{formatKm(kmRuta)}</p>
-            <p className="stat__hint">Medidos sobre la ruta del mapa</p>
+            <p className={`stat__value${kmPlan == null ? " stat__value--muted" : ""}`}>{formatKm(kmPlan)}</p>
+            <p className="stat__hint">
+              {kmBackend != null
+                ? viaje.real?.distancia_km != null
+                  ? `Planificados · ${formatKm(viaje.real.distancia_km)} recorridos por GPS`
+                  : "Planificados"
+                : "Medidos sobre la ruta del mapa"}
+            </p>
           </div>
           <div className="stat">
             <p className="stat__label">Programado</p>
@@ -359,7 +391,9 @@ export default function ViajeDetallePage() {
               <div className="timeline">
                 {paradas.map((p) => {
                   const done = p.estado === "ENTREGADO";
+                  const enParada = p.llegada_real != null && p.salida_real == null;
                   const { calle, localidad } = separarDireccion(p.direccion);
+                  const situacion = enParada ? "En la parada" : p.salida_real ? "Completada" : done ? "Entregada" : "Pendiente";
                   return (
                     <div className="tl-item" key={p.orden}>
                       <div className="tl-marker">
@@ -367,15 +401,81 @@ export default function ViajeDetallePage() {
                         <span className="tl-marker__line" />
                       </div>
                       <div className="tl-body">
+                        {p.lugar && (
+                          <span className={`tl-lugar${p.lugar.activo ? "" : " tl-lugar--borrado"}`}>
+                            <MapPin size={11} /> {p.lugar.nombre}{p.lugar.activo ? "" : " (borrado)"}
+                          </span>
+                        )}
                         <strong>{p.orden}. {calle}</strong>
-                        <span>{localidad ? `${localidad} · ` : ""}{done ? "Entregada" : "Pendiente"}</span>
+                        <span>{localidad ? `${localidad} · ` : ""}{situacion}</span>
                       </div>
-                      <div className="tl-time">{p.fecha_entrega ? `${fmtHora24(p.fecha_entrega)} h` : "—"}</div>
+                      <div className="tl-time">
+                        {p.llegada_real
+                          ? `${fmtHora24(p.llegada_real)} h`
+                          : p.fecha_entrega
+                            ? `${fmtHora24(p.fecha_entrega)} h`
+                            : p.llegada_estimada
+                              ? `~${fmtHora24(p.llegada_estimada)} h`
+                              : "—"}
+                      </div>
                     </div>
                   );
                 })}
               </div>
             </div>
+
+            {conTiempos && (
+              <div className="card">
+                <p className="card-title">Estimado vs real</p>
+                <p className="card-sub">
+                  Por parada: llegada, peón (carga o descarga) y manejo del tramo que llega. Los reales aparecen a medida que el chofer avanza.
+                </p>
+                <div className="admin-table tiempos-table">
+                  <div className="admin-table__row admin-table__row--head tiempos-table__row">
+                    <span>Parada</span>
+                    <span>Llegada</span>
+                    <span>Peón</span>
+                    <span>Manejo</span>
+                    <span>Diferencia</span>
+                  </div>
+                  {paradas.map((p) => (
+                    <div key={p.orden} className="admin-table__row tiempos-table__row">
+                      <span className="admin-table__strong">{p.orden}. {p.lugar?.nombre ?? separarDireccion(p.direccion).calle}</span>
+                      <span>
+                        {p.llegada_estimada ? fmtHora24(p.llegada_estimada) : "—"}
+                        <span className="tiempos-table__real">{p.llegada_real ? fmtHora24(p.llegada_real) : "—"}</span>
+                      </span>
+                      <span>
+                        {formatMin(p.peon_estimado_min)}
+                        <span className="tiempos-table__real">{formatMin(p.peon_real_min)}</span>
+                      </span>
+                      <span>
+                        {p.manejo_estimado_min == null && p.orden === 1 ? "—" : formatMin(p.manejo_estimado_min)}
+                        <span className="tiempos-table__real">{formatMin(p.manejo_real_min)}</span>
+                      </span>
+                      <span className={p.diferencia_min == null ? "admin-table__muted" : p.diferencia_min > 0 ? "tiempos-table__tarde" : "tiempos-table__ok"}>
+                        {formatDiferencia(p.diferencia_min)}
+                      </span>
+                    </div>
+                  ))}
+                  {viaje.estimado && (
+                    <div className="admin-table__row tiempos-table__row tiempos-table__total">
+                      <span>
+                        <span className="admin-table__strong">Total · {formatHoras(viaje.estimado.total_horas)} · {formatKm(viaje.estimado.distancia_km)}</span>
+                        <span className="tiempos-table__real">
+                          {viaje.real ? `${formatHoras(viaje.real.total_horas)} · ${formatKm(viaje.real.distancia_km)}` : "—"}
+                        </span>
+                      </span>
+                      <span />
+                      <span>{formatHoras(viaje.estimado.peon_horas)}<span className="tiempos-table__real">{viaje.real ? formatHoras(viaje.real.peon_horas) : "—"}</span></span>
+                      <span>{formatHoras(viaje.estimado.manejo_horas)}<span className="tiempos-table__real">{viaje.real ? formatHoras(viaje.real.manejo_horas) : "—"}</span></span>
+                      <span />
+                    </div>
+                  )}
+                </div>
+                <p className="note" style={{ marginTop: 8 }}>Arriba lo estimado, abajo lo real. Diferencia positiva = llegó tarde.</p>
+              </div>
+            )}
 
             <div className="card">
               <p className="card-title">Carga</p>

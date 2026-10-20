@@ -8,7 +8,8 @@ import ViajeForm, { type ViajeFormEnvio } from "@/components/ViajeForm";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
 import { formatARS } from "@/lib/utils";
-import type { Chofer, ViajePyme } from "@/lib/types-pyme";
+import { formatHoras } from "@/lib/viajes";
+import type { Chofer, Lugar, ViajePyme } from "@/lib/types-pyme";
 
 const ZONA_LABEL: Record<string, string> = {
   CABA: "CABA",
@@ -21,6 +22,7 @@ export default function PedirViajePage() {
   const { id, loading: cargandoPerfil } = useOrganizacion();
   const [choferes, setChoferes] = useState<Chofer[] | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [lugares, setLugares] = useState<Lugar[]>([]);
   const [creado, setCreado] = useState<ViajePyme | null>(null);
 
   useEffect(() => {
@@ -29,6 +31,8 @@ export default function PedirViajePage() {
       .choferes(id)
       .then(setChoferes)
       .catch((e) => setErrorCarga(e instanceof Error ? e.message : "No se pudieron cargar los choferes"));
+    // Opcional: si falla, se pide el viaje escribiendo las direcciones.
+    apiPyme.lugares(id).then(setLugares).catch(() => {});
   }, [id]);
 
   async function crear(v: ViajeFormEnvio) {
@@ -67,6 +71,15 @@ export default function PedirViajePage() {
               <p className="metric__label">Zona</p>
               <p style={{ fontSize: 15, color: "var(--ink)", marginTop: 4 }}>{ZONA_LABEL[creado.zona] ?? creado.zona}</p>
             </div>
+            {creado.estimado && (
+              <div>
+                <p className="metric__label">Duración estimada</p>
+                <p style={{ fontSize: 15, color: "var(--ink)", marginTop: 4 }}>
+                  {formatHoras(creado.estimado.total_horas)}{" "}
+                  <span className="muted">(manejo {formatHoras(creado.estimado.manejo_horas)} · peón {formatHoras(creado.estimado.peon_horas)})</span>
+                </p>
+              </div>
+            )}
             {creado.precio_estimado != null && creado.precio_estimado > 0 && (
               <div>
                 <p className="metric__label">Precio estimado</p>
@@ -93,7 +106,10 @@ export default function PedirViajePage() {
     <div>
       <div className="section-header" style={{ marginBottom: 24 }}>
         <h2>Pedir un viaje</h2>
-        <p>Elegí el chofer y completá el recorrido: se lo asignamos directo.</p>
+        <p>
+          Elegí el chofer y completá el recorrido: se lo asignamos directo. ¿Se repite?{" "}
+          <Link href="/series/nueva">Programalo como serie</Link>.
+        </p>
       </div>
 
       {errorCarga && <div className="error-banner mb-18">{errorCarga}</div>}
@@ -112,7 +128,7 @@ export default function PedirViajePage() {
       )}
 
       {choferes && choferes.length > 0 && (
-        <ViajeForm choferes={choferes} submitLabel="Asignar viaje" enviandoLabel="Asignando..." onSubmit={crear} />
+        <ViajeForm choferes={choferes} lugares={lugares} submitLabel="Asignar viaje" enviandoLabel="Asignando..." onSubmit={crear} />
       )}
     </div>
   );

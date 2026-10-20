@@ -9,6 +9,7 @@ import { apiPyme } from "@/lib/api-pyme";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
 import type { ViajePyme } from "@/lib/types-pyme";
 import { formatARS } from "@/lib/utils";
+import { formatHoras } from "@/lib/viajes";
 import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
 import { ChevronLeft, Truck, AlertTriangle, Package } from "lucide-react";
 import MapaRuta from "@/components/MapaRuta";
@@ -148,13 +149,19 @@ function FinalizadoOverlay({ data }: { data: ViajeFinalizadoPayload }) {
             </div>
           )}
         </div>
+        {data.real && (
+          <p className="finalizado-overlay__sub">
+            Duró {formatHoras(data.real.total_horas)} (manejo {formatHoras(data.real.manejo_horas)} · peón {formatHoras(data.real.peon_horas)})
+            {data.estimado ? ` · estimado ${formatHoras(data.estimado.total_horas)}` : ""}
+          </p>
+        )}
         {data.remito_url && (
           <a href={data.remito_url} target="_blank" rel="noreferrer" className="btn btn--block mb-10">
             Descargar remito
           </a>
         )}
-        <Link href="/viajes" className="btn btn--ghost btn--block">
-          Ver mis viajes
+        <Link href={`/viajes/${data.id_viaje}`} className="btn btn--ghost btn--block">
+          Ver estimado vs real
         </Link>
       </div>
     </div>
@@ -318,12 +325,20 @@ function TrackingView({ idViaje }: { idViaje: number }) {
                 const isDone = p.estado === "ENTREGADO";
                 const isLast = idx === paradas.length - 1;
                 const firstPending = paradas.find((s) => s.estado === "PENDIENTE");
-                const isActive = !isDone && p.orden === firstPending?.orden;
-                const statusVariant = isDone ? "done" : isActive ? "active" : "pending";
-                const statusLabel = isDone
-                  ? `Confirmado${p.fecha_entrega ? ` · ${new Date(p.fecha_entrega).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}` : ""}`
+                // Paso 3: el chofer llega (confirma) y después sale. Entre las dos cosas está en la parada.
+                const enParada = p.llegada_real != null && p.salida_real == null;
+                const isActive = enParada || (!isDone && p.orden === firstPending?.orden && !paradas.some((s) => s.llegada_real != null && s.salida_real == null));
+                const statusVariant = enParada ? "active" : isDone ? "done" : isActive ? "active" : "pending";
+                const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+                const llegada = p.llegada_real ?? p.fecha_entrega;
+                const statusLabel = enParada
+                  ? `En la parada desde las ${hora(p.llegada_real!)}${p.peon_estimado_min != null ? ` · ${p.peon_estimado_min} min estimados` : ""}`
+                  : isDone
+                  ? `Llegó${llegada ? ` ${hora(llegada)}` : ""}${p.salida_real ? ` · salió ${hora(p.salida_real)}` : ""}`
                   : isActive
-                  ? "En camino"
+                  ? `En camino${p.llegada_estimada ? ` · llega ~${hora(p.llegada_estimada)}` : ""}`
+                  : p.llegada_estimada
+                  ? `Pendiente · ~${hora(p.llegada_estimada)}`
                   : "Pendiente";
                 return (
                   <div key={p.orden} className="viaje-track__stop-row">

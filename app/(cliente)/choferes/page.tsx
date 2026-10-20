@@ -35,17 +35,19 @@ export default function ChoferesPage() {
   async function desvincular(c: Chofer) {
     if (id == null) return;
     const ok = window.confirm(
-      `¿Desvincular a ${c.nombre} ${c.apellido}? Se cancelan sus viajes pendientes y en curso en esta PyME.`
+      `¿Desvincular a ${c.nombre} ${c.apellido}? Se cancelan sus viajes pendientes y en curso en esta PyME, y se borran sus series activas.`
     );
     if (!ok) return;
     setAviso(null);
     try {
       const r = await apiPyme.desvincularChofer(id, c.id_conductor);
       const n = r.viajes_cancelados.length;
+      const ns = r.series_borradas?.length ?? 0;
       setAviso(
-        n === 0
+        (n === 0
           ? "Chofer desvinculado. No tenía viajes para cancelar."
-          : `Chofer desvinculado. Se ${n === 1 ? "canceló 1 viaje" : `cancelaron ${n} viajes`} (#${r.viajes_cancelados.join(", #")}).`
+          : `Chofer desvinculado. Se ${n === 1 ? "canceló 1 viaje" : `cancelaron ${n} viajes`} (#${r.viajes_cancelados.join(", #")}).`) +
+          (ns > 0 ? ` Se ${ns === 1 ? "borró la serie" : "borraron las series"} #${r.series_borradas!.join(", #")}.` : "")
       );
       await cargar();
     } catch (e) {

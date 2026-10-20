@@ -48,3 +48,27 @@ export const PUNTUALIDAD_LABEL: Record<string, string> = {
   TARDE: "Tarde",
   MUY_TARDE: "Muy tarde",
 };
+
+/** Horas float del backend (`*_horas`) a "1h 15min". Sólo cambia la unidad. */
+export function formatHoras(horas: number | null | undefined): string {
+  if (horas == null || Number.isNaN(horas)) return "—";
+  const min = Math.round(horas * 60);
+  if (min === 0) return "0min";
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (h === 0) return `${m}min`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}min`;
+}
+
+/** `diferencia_min` del backend: positivo = llegó tarde. */
+export function formatDiferencia(min: number | null | undefined): string {
+  if (min == null) return "—";
+  if (min === 0) return "A horario";
+  return min > 0 ? `+${min} min` : `−${Math.abs(min)} min`;
+}
+
+/** Minutos enteros del backend (`*_min`) a texto; `null` = sin dato. */
+export function formatMin(min: number | null | undefined): string {
+  return min == null ? "—" : `${min} min`;
+}

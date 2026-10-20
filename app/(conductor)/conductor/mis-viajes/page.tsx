@@ -59,7 +59,8 @@ export default function MisViajesPage() {
   useEffect(() => {
     if (!socket) return;
     const refrescar = () => void apiPyme.viajesChofer().then(setViajes).catch(() => {});
-    const eventos = ["viaje:asignado", "viaje:desasignado", "viaje:editado", "viaje:cancelado", "viaje:vencido"];
+    // `serie:asignada` trae todos los viajes de una serie en un solo evento.
+    const eventos = ["viaje:asignado", "serie:asignada", "viaje:desasignado", "viaje:editado", "viaje:cancelado", "viaje:vencido"];
     for (const ev of eventos) socket.on(ev, refrescar);
     return () => {
       for (const ev of eventos) socket.off(ev, refrescar);

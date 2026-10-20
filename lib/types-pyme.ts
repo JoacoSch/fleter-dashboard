@@ -1,6 +1,6 @@
 import type { EstadoViaje } from "./types-admin";
 
-/** Contrato "modelo nuevo" (Pasos 1 y 2): ver `context/api-contracts/context.md`. */
+/** Contrato "modelo nuevo" (Pasos 1 a 4): ver `context/api-contracts/context.md`. */
 
 export type EstadoOrganizacion = "TRIAL" | "ACTIVA" | "SUSPENDIDA";
 export type RolOrganizacion = "RESPONSABLE" | "MIEMBRO";
@@ -95,7 +95,32 @@ export interface OrganizacionDeChofer {
 
 export type CausaCancelacion = "CHOFER" | "ORGANIZACION" | "ADMIN" | "DESVINCULACION";
 
-export interface ParadaPyme {
+/**
+ * Tiempos de una parada (Paso 3). Los `*_min` son minutos; `manejo_*` y `distancia_*` son del tramo
+ * que **llega** a esta parada (`null` en la primera). `diferencia_min` = llegada real − estimada
+ * (positivo = tarde). Opcionales: los viajes anteriores al Paso 3 no los traen.
+ */
+export interface TiemposParada {
+  llegada_estimada?: string | null;
+  salida_estimada?: string | null;
+  llegada_real?: string | null;
+  salida_real?: string | null;
+  peon_estimado_min?: number | null;
+  manejo_estimado_min?: number | null;
+  distancia_estimada_km?: number | null;
+  peon_real_min?: number | null;
+  manejo_real_min?: number | null;
+  diferencia_min?: number | null;
+}
+
+/** Nombre actual del lugar guardado del que salió la parada. Sólo lo ve la PyME (Paso 4). */
+export interface LugarDeParada {
+  id_lugar: number;
+  nombre: string;
+  activo: boolean;
+}
+
+export interface ParadaPyme extends TiemposParada {
   id_parada: number;
   id_viaje: number;
   orden: number;
@@ -104,6 +129,17 @@ export interface ParadaPyme {
   longitud: number;
   estado: "PENDIENTE" | "ENTREGADO";
   fecha_entrega: string | null;
+  /** Sólo PyME; el chofer nunca recibe `id_lugar` ni `lugar`. */
+  id_lugar?: number | null;
+  lugar?: LugarDeParada | null;
+}
+
+/** Bloque `estimado` / `real` de un viaje (Paso 3), en horas y km. */
+export interface TiemposViaje {
+  manejo_horas: number;
+  peon_horas: number;
+  total_horas: number;
+  distancia_km: number | null;
 }
 
 export interface HistorialEstado {
@@ -157,6 +193,12 @@ export interface ViajePyme {
   condiciones_requeridas: string[];
   duracion_estimada: number | null;
   duracion_real: number | null;
+  /** Paso 3. `null` en viajes anteriores. */
+  estimado?: TiemposViaje | null;
+  /** Paso 3. `null` mientras el viaje no terminó (o si nunca arrancó). */
+  real?: TiemposViaje | null;
+  /** Paso 4. `null` en un viaje suelto. */
+  id_serie?: number | null;
   /** Fuente de verdad del vencimiento; el evento `viaje:vencido` es best-effort. */
   vencido: boolean;
   remito_url: string | null;
@@ -167,10 +209,123 @@ export interface ViajePyme {
 export type GrupoViajePyme = "activos" | "en_curso" | "historial";
 export type GrupoViajeChofer = "asignados" | "confirmados" | "en_curso" | "historial";
 
-export interface ParadaNueva {
+export interface ParadaCoords {
   lat: number;
   lng: number;
   direccion?: string;
+}
+
+/** Una parada se manda con coordenadas o con un lugar guardado (Paso 4), nunca las dos cosas. */
+export type ParadaNueva = ParadaCoords | { id_lugar: number };
+
+/** Mínimo y máximo de paradas por viaje (`MAX_PARADAS_POR_VIAJE`, default 10, en el backend). */
+export const MIN_PARADAS = 2;
+export const MAX_PARADAS = 10;
+
+/** Respuesta de desvincular (PyME o chofer). `series_borradas` es del Paso 4. */
+export interface ResultadoDesvinculacion {
+  mensaje: string;
+  viajes_cancelados: number[];
+  series_borradas?: number[];
+}
+
+// ── Lugares guardados (Paso 4) ─────────────────────────────────────────
+
+export interface Lugar {
+  id_lugar: number;
+  id_organizacion: number;
+  nombre: string;
+  direccion: string;
+  lat: number;
+  lng: number;
+  activo: boolean;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface LugarNuevo {
+  nombre: string;
+  direccion: string;
+  lat: number;
+  lng: number;
+}
+
+// ── Series de viajes (Paso 4) ──────────────────────────────────────────
+
+export type FrecuenciaSerie = "DIARIA" | "DIAS_SEMANA" | "SEMANAL" | "MENSUAL";
+export type EstadoSerie = "ACTIVA" | "CANCELADA" | "BORRADA";
+
+export interface ParadaSerie {
+  orden: number;
+  lat: number;
+  lng: number;
+  direccion: string | null;
+  id_lugar: number | null;
+  lugar: LugarDeParada | null;
+}
+
+export interface Serie {
+  id_serie: number;
+  id_organizacion: number;
+  id_creador?: number;
+  id_conductor: number;
+  conductor: { id_conductor: number; id_usuario: number; nombre: string; apellido: string } | null;
+  frecuencia: FrecuenciaSerie;
+  /** 1 = lunes … 7 = domingo. */
+  dias_semana?: number[];
+  dia_semana?: number | null;
+  dia_mes?: number | null;
+  /** "HH:MM", hora de Argentina. */
+  hora: string;
+  zona_horaria: string;
+  /** "YYYY-MM-DD", fecha de Argentina. */
+  fecha_desde: string;
+  fecha_hasta: string;
+  paradas?: ParadaSerie[];
+  condiciones_requeridas?: string[];
+  descripcion?: string | null;
+  estado: EstadoSerie;
+  fecha_baja?: string | null;
+  creado_en?: string;
+  actualizado_en?: string;
+  /** Sólo en la lista. */
+  resumen_viajes?: { total: number; por_estado: Partial<Record<EstadoViaje, number>> };
+}
+
+export interface SerieNueva {
+  id_conductor: number;
+  frecuencia: FrecuenciaSerie;
+  dias_semana?: number[];
+  dia_semana?: number;
+  dia_mes?: number;
+  hora: string;
+  fecha_desde: string;
+  fecha_hasta?: string;
+  paradas: ParadaNueva[];
+  condiciones_requeridas: string[];
+  descripcion?: string;
+}
+
+export interface OcurrenciaSalteada {
+  fecha: string;
+  fecha_programada?: string;
+  motivo: "PASADA" | "SIN_ANTICIPACION";
+}
+
+export interface OcurrenciaAjustada {
+  fecha: string;
+  motivo: "FIN_DE_MES";
+}
+
+export interface SerieCreada {
+  serie: Serie;
+  viajes: ViajePyme[];
+  salteadas: OcurrenciaSalteada[];
+  ajustadas: OcurrenciaAjustada[];
+}
+
+export interface SerieDetalle extends Serie {
+  viajes: ViajePyme[];
 }
 
 /** Body de `POST /api/organizaciones/:id/viajes`. `zona` no se manda: la calcula el servidor. */

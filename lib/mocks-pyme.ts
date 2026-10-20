@@ -3,10 +3,17 @@ import type {
   EdicionViajePyme,
   NuevoViajePyme,
   InvitacionPendiente,
+  Lugar,
+  LugarNuevo,
   Miembro,
   Organizacion,
+  ParadaNueva,
+  ParadaPyme,
+  Serie,
+  SerieNueva,
   ViajePyme,
 } from "./types-pyme";
+import { MAX_PARADAS } from "./types-pyme";
 
 /** Fixtures MOCK del modelo nuevo. Sesión 1: sólo identidad; los viajes llegan en la sesión 3. */
 
@@ -44,11 +51,65 @@ const CHOFERES: Chofer[] = [
 
 const INVITACIONES: InvitacionPendiente[] = [];
 
+const LUGARES: Lugar[] = [
+  { id_lugar: 40, id_organizacion: 1, nombre: "Depósito Corrientes", direccion: "Av. Corrientes 1234, CABA", lat: -34.6037, lng: -58.3816, activo: true, creado_en: "2026-10-05T12:00:00.000Z", actualizado_en: "2026-10-05T12:00:00.000Z" },
+  { id_lugar: 41, id_organizacion: 1, nombre: "Cliente Recoleta", direccion: "Av. Alvear 1800, CABA", lat: -34.5895, lng: -58.3974, activo: true, creado_en: "2026-10-05T12:00:00.000Z", actualizado_en: "2026-10-05T12:00:00.000Z" },
+];
+
+const SERIES: Serie[] = [];
+
 const hace = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+
+const PEON_MIN = 30;
+const MANEJO_TRAMO_MIN = 15;
+const plus = (iso: string, min: number) => new Date(new Date(iso).getTime() + min * 60_000).toISOString();
+
+/**
+ * Tiempos por parada como los arma el backend (Paso 3): 30 min de peón en cada parada y un tramo de
+ * manejo fijo entre paradas. Si `finalizado`, inventa reales con algo de demora. Sólo para MOCK.
+ */
+function conTiempos(inicio: string, paradas: ParadaPyme[], finalizado = false): ParadaPyme[] {
+  let llegada = inicio;
+  let llegadaReal = plus(inicio, 5);
+  return paradas.map((p, i) => {
+    if (i > 0) {
+      llegada = plus(llegada, PEON_MIN + MANEJO_TRAMO_MIN);
+      llegadaReal = plus(llegadaReal, PEON_MIN + 4 + MANEJO_TRAMO_MIN + 3);
+    }
+    const real = finalizado
+      ? {
+          estado: "ENTREGADO" as const,
+          fecha_entrega: llegadaReal,
+          llegada_real: llegadaReal,
+          salida_real: plus(llegadaReal, PEON_MIN + 4),
+          peon_real_min: PEON_MIN + 4,
+          manejo_real_min: i === 0 ? null : MANEJO_TRAMO_MIN + 3,
+          diferencia_min: Math.round((new Date(llegadaReal).getTime() - new Date(llegada).getTime()) / 60_000),
+        }
+      : { llegada_real: null, salida_real: null, peon_real_min: null, manejo_real_min: null, diferencia_min: null };
+    return {
+      ...p,
+      llegada_estimada: llegada,
+      salida_estimada: plus(llegada, PEON_MIN),
+      peon_estimado_min: PEON_MIN,
+      manejo_estimado_min: i === 0 ? null : MANEJO_TRAMO_MIN,
+      distancia_estimada_km: i === 0 ? null : 4.3,
+      ...real,
+    };
+  });
+}
+
+function tiemposViaje(paradas: ParadaPyme[]) {
+  const n = paradas.length;
+  const manejo = ((n - 1) * MANEJO_TRAMO_MIN) / 60;
+  const peon = (n * PEON_MIN) / 60;
+  return { manejo_horas: manejo, peon_horas: peon, total_horas: manejo + peon, distancia_km: (n - 1) * 4.3 };
+}
 
 function viajeBase(id: number, estado: ViajePyme["estado"], horas: number, extra: Partial<ViajePyme> = {}): ViajePyme {
   const chofer = CHOFERES[0];
   const conChofer = estado !== "RECHAZADO";
+  const fechaProg = hace(-horas);
   return {
     id_viaje: id,
     id_organizacion: 1,
@@ -56,7 +117,7 @@ function viajeBase(id: number, estado: ViajePyme["estado"], horas: number, extra
     id_vehiculo: ["CONFIRMADO", "CARGANDO", "EN_RUTA", "DESCARGANDO", "FINALIZADO"].includes(estado) ? chofer.vehiculos[0].id_vehiculo : null,
     estado,
     zona: "CABA",
-    fecha_programada: hace(-horas),
+    fecha_programada: fechaProg,
     descripcion: null,
     precio_estimado: 18500,
     precio_real: estado === "FINALIZADO" ? 19200 : null,
@@ -67,10 +128,10 @@ function viajeBase(id: number, estado: ViajePyme["estado"], horas: number, extra
     causa_cancelacion: estado === "CANCELADO" ? "ORGANIZACION" : null,
     motivo_cancelacion: null,
     puntualidad_inicio: null,
-    paradas: [
-      { id_parada: id * 10 + 1, id_viaje: id, orden: 1, direccion: "Av. Corrientes 1234, CABA", latitud: -34.6037, longitud: -58.3816, estado: "PENDIENTE", fecha_entrega: null },
-      { id_parada: id * 10 + 2, id_viaje: id, orden: 2, direccion: "Av. Warnes 1840, CABA", latitud: -34.5895, longitud: -58.3974, estado: "PENDIENTE", fecha_entrega: null },
-    ],
+    paradas: conTiempos(fechaProg, [
+      { id_parada: id * 10 + 1, id_viaje: id, orden: 1, direccion: "Av. Corrientes 1234, CABA", latitud: -34.6037, longitud: -58.3816, estado: "PENDIENTE", fecha_entrega: null, id_lugar: 40, lugar: { id_lugar: 40, nombre: "Depósito Corrientes", activo: true } },
+      { id_parada: id * 10 + 2, id_viaje: id, orden: 2, direccion: "Av. Warnes 1840, CABA", latitud: -34.5895, longitud: -58.3974, estado: "PENDIENTE", fecha_entrega: null, id_lugar: null, lugar: null },
+    ], estado === "FINALIZADO"),
     organizacion: { id_organizacion: 1, nombre: ORG.nombre, cuit: ORG.cuit },
     creador: { id_usuario: 1, nombre: "Joaquín", apellido: "Test" },
     conductor: conChofer
@@ -79,8 +140,11 @@ function viajeBase(id: number, estado: ViajePyme["estado"], horas: number, extra
     vehiculo: null,
     historial_estados: [{ id_historial: id * 100, id_viaje: id, estado: "ASIGNADO", fecha: hace(24), id_usuario: 1, origen: "CLIENTE" }],
     condiciones_requeridas: [],
-    duracion_estimada: 45,
-    duracion_real: estado === "FINALIZADO" ? 52 : null,
+    duracion_estimada: 75,
+    duracion_real: estado === "FINALIZADO" ? 86 : null,
+    estimado: { manejo_horas: 0.25, peon_horas: 1, total_horas: 1.25, distancia_km: 4.3 },
+    real: estado === "FINALIZADO" ? { manejo_horas: 0.3, peon_horas: 1.133, total_horas: 1.433, distancia_km: 4.6 } : null,
+    id_serie: null,
     vencido: estado === "VENCIDO",
     remito_url: estado === "FINALIZADO" ? "https://example.com/remito.pdf" : null,
     ruta_planeada: null,
@@ -114,6 +178,56 @@ const GRUPOS: Record<string, ViajePyme["estado"][]> = {
 };
 
 const err = (m: string, status: number) => Object.assign(new Error(m), { status });
+
+/** Resuelve `{ id_lugar }` copiando dirección y coordenadas (snapshot), como el backend. */
+function paradasDelBody(idViaje: number, inicio: string, paradas: ParadaNueva[]): ParadaPyme[] {
+  if (paradas.length > MAX_PARADAS) throw err(`Un viaje puede tener como máximo ${MAX_PARADAS} paradas`, 400);
+  return conTiempos(
+    inicio,
+    paradas.map((x, i) => {
+      const base = { id_parada: idViaje * 10 + i + 1, id_viaje: idViaje, orden: i + 1, estado: "PENDIENTE" as const, fecha_entrega: null };
+      if ("id_lugar" in x) {
+        const l = LUGARES.find((y) => y.id_lugar === x.id_lugar && y.activo);
+        if (!l) throw err(`El lugar ${x.id_lugar} no existe o no esta activo`, 400);
+        return { ...base, direccion: l.direccion, latitud: l.lat, longitud: l.lng, id_lugar: l.id_lugar, lugar: { id_lugar: l.id_lugar, nombre: l.nombre, activo: true } };
+      }
+      return { ...base, direccion: x.direccion ?? null, latitud: x.lat, longitud: x.lng, id_lugar: null, lugar: null };
+    })
+  );
+}
+
+const fechaAR = (d: Date) => new Date(d.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
+
+/** Fechas (YYYY-MM-DD, Argentina) que genera una serie. Simplificado: sin salteadas por anticipación. */
+function fechasDeSerie(b: SerieNueva): { fechas: string[]; ajustadas: { fecha: string; motivo: "FIN_DE_MES" }[] } {
+  const desde = new Date(`${b.fecha_desde}T12:00:00Z`);
+  const hasta = new Date(`${b.fecha_hasta ?? fechaAR(new Date(desde.getTime() + 30 * 86400_000))}T12:00:00Z`);
+  const fechas: string[] = [];
+  const ajustadas: { fecha: string; motivo: "FIN_DE_MES" }[] = [];
+  for (let d = new Date(desde); d <= hasta; d = new Date(d.getTime() + 86400_000)) {
+    const dow = ((d.getUTCDay() + 6) % 7) + 1; // 1 = lunes
+    const iso = d.toISOString().slice(0, 10);
+    if (b.frecuencia === "DIARIA") fechas.push(iso);
+    else if (b.frecuencia === "DIAS_SEMANA" && b.dias_semana?.includes(dow)) fechas.push(iso);
+    else if (b.frecuencia === "SEMANAL" && b.dia_semana === dow) fechas.push(iso);
+    else if (b.frecuencia === "MENSUAL" && b.dia_mes) {
+      const ultimo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      const dia = Math.min(b.dia_mes, ultimo);
+      if (d.getUTCDate() === dia) {
+        fechas.push(iso);
+        if (dia !== b.dia_mes) ajustadas.push({ fecha: iso, motivo: "FIN_DE_MES" });
+      }
+    }
+  }
+  return { fechas, ajustadas };
+}
+
+function resumenSerie(s: Serie) {
+  const vs = VIAJES.filter((v) => v.id_serie === s.id_serie);
+  const por_estado: Record<string, number> = {};
+  for (const v of vs) por_estado[v.estado] = (por_estado[v.estado] ?? 0) + 1;
+  return { ...s, resumen_viajes: { total: vs.length, por_estado } };
+}
 
 /** Devuelve `undefined` si la ruta no es del modelo nuevo (el caller sigue con los otros mocks). */
 export function pymeMock(path: string, method: string, body?: unknown): unknown {
@@ -201,9 +315,107 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
     const i = CHOFERES.findIndex((c) => c.id_conductor === Number(desv[1]));
     if (i < 0) throw Object.assign(new Error("Chofer no encontrado"), { status: 404 });
     CHOFERES.splice(i, 1);
-    return { mensaje: "Chofer desvinculado", id_conductor: Number(desv[1]), viajes_cancelados: [] };
+    const series_borradas = SERIES.filter((x) => x.id_conductor === Number(desv[1]) && x.estado === "ACTIVA").map((x) => {
+      x.estado = "BORRADA";
+      return x.id_serie;
+    });
+    return { mensaje: "Chofer desvinculado", id_conductor: Number(desv[1]), viajes_cancelados: [], series_borradas };
   }
   if (p === "/api/organizaciones/1/choferes") return CHOFERES;
+
+  if (p === "/api/organizaciones/1/lugares" && method === "GET") {
+    return LUGARES.filter((l) => l.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  }
+  const nombreTomado = (nombre: string, salvo?: number) =>
+    LUGARES.some((l) => l.activo && l.id_lugar !== salvo && l.nombre.toLowerCase() === nombre.trim().toLowerCase());
+  if (p === "/api/organizaciones/1/lugares" && method === "POST") {
+    const b = body as LugarNuevo;
+    if (nombreTomado(b.nombre)) throw err("Ya existe un lugar con ese nombre", 400);
+    const ahora = new Date().toISOString();
+    const l: Lugar = { id_lugar: 40 + LUGARES.length + 10, id_organizacion: 1, ...b, nombre: b.nombre.trim(), activo: true, creado_en: ahora, actualizado_en: ahora };
+    LUGARES.push(l);
+    return l;
+  }
+  const lu = p.match(/^\/api\/organizaciones\/1\/lugares\/(\d+)$/);
+  if (lu) {
+    const l = LUGARES.find((x) => x.id_lugar === Number(lu[1]) && x.activo);
+    if (!l) throw err("Lugar no encontrado", 404);
+    if (method === "PUT") {
+      const b = body as Partial<LugarNuevo>;
+      if (b.nombre && nombreTomado(b.nombre, l.id_lugar)) throw err("Ya existe un lugar con ese nombre", 400);
+      Object.assign(l, b, { actualizado_en: new Date().toISOString() });
+      return l;
+    }
+    if (method === "DELETE") {
+      l.activo = false;
+      return { mensaje: "Lugar borrado", id_lugar: l.id_lugar };
+    }
+  }
+
+  if (p === "/api/organizaciones/1/series" && method === "GET") {
+    const estado = new URLSearchParams(path.split("?")[1] ?? "").get("estado");
+    return SERIES.filter((x) => !estado || x.estado === estado)
+      .sort((a, b) => b.id_serie - a.id_serie)
+      .map(resumenSerie);
+  }
+  if (p === "/api/organizaciones/1/series" && method === "POST") {
+    const b = body as SerieNueva;
+    const ch = CHOFERES.find((c) => c.id_conductor === b.id_conductor);
+    if (!ch) throw err("El chofer no esta vinculado a esta PyME", 400);
+    const { fechas, ajustadas } = fechasDeSerie(b);
+    const ahora = Date.now();
+    const salteadas: { fecha: string; fecha_programada: string; motivo: "PASADA" }[] = [];
+    const programadas: string[] = [];
+    for (const f of fechas) {
+      const fp = new Date(`${f}T${b.hora}:00-03:00`).toISOString();
+      if (new Date(fp).getTime() <= ahora) salteadas.push({ fecha: f, fecha_programada: fp, motivo: "PASADA" });
+      else programadas.push(fp);
+    }
+    if (programadas.length === 0) {
+      throw Object.assign(err("La serie no genera ningun viaje en esa ventana", 400), { salteadas });
+    }
+    const id_serie = 38 + SERIES.length;
+    const plantilla = paradasDelBody(0, programadas[0], b.paradas);
+    const serie: Serie = {
+      id_serie, id_organizacion: 1, id_creador: 1, id_conductor: ch.id_conductor,
+      conductor: { id_conductor: ch.id_conductor, id_usuario: ch.id_usuario, nombre: ch.nombre, apellido: ch.apellido },
+      frecuencia: b.frecuencia, dias_semana: b.dias_semana ?? [], dia_semana: b.dia_semana ?? null, dia_mes: b.dia_mes ?? null,
+      hora: b.hora, zona_horaria: "America/Argentina/Buenos_Aires",
+      fecha_desde: b.fecha_desde, fecha_hasta: b.fecha_hasta ?? fechaAR(new Date(new Date(`${b.fecha_desde}T12:00:00Z`).getTime() + 30 * 86400_000)),
+      paradas: plantilla.map((x) => ({ orden: x.orden, lat: x.latitud, lng: x.longitud, direccion: x.direccion, id_lugar: x.id_lugar ?? null, lugar: x.lugar ?? null })),
+      condiciones_requeridas: b.condiciones_requeridas, descripcion: b.descripcion ?? null,
+      estado: "ACTIVA", fecha_baja: null, creado_en: new Date().toISOString(), actualizado_en: new Date().toISOString(),
+    };
+    SERIES.push(serie);
+    const viajes = programadas.map((fp) => {
+      const id = 500 + VIAJES.length + 1;
+      const v = viajeBase(id, "ASIGNADO", 0, {
+        id_conductor: ch.id_conductor,
+        conductor: { id_conductor: ch.id_conductor, id_usuario: ch.id_usuario, nombre: ch.nombre, apellido: ch.apellido, telefono: ch.telefono },
+        fecha_programada: fp,
+        descripcion: b.descripcion ?? null,
+        condiciones_requeridas: b.condiciones_requeridas,
+        paradas: paradasDelBody(id, fp, b.paradas),
+        id_serie,
+      });
+      v.estimado = tiemposViaje(v.paradas);
+      VIAJES.push(v);
+      return v;
+    });
+    return { serie, viajes, salteadas, ajustadas };
+  }
+  const se = p.match(/^\/api\/organizaciones\/1\/series\/(\d+)(\/cancelar)?$/);
+  if (se) {
+    const serie = SERIES.find((x) => x.id_serie === Number(se[1]));
+    if (!serie) throw err("Serie no encontrada", 404);
+    if (se[2] && method === "POST") {
+      if (serie.estado !== "ACTIVA") throw err(`No se puede cancelar una serie en estado ${serie.estado}`, 400);
+      serie.estado = "CANCELADA";
+      serie.fecha_baja = new Date().toISOString();
+      return { mensaje: "Serie cancelada. Sus viajes no se modificaron", id_serie: serie.id_serie, estado: "CANCELADA", fecha_baja: serie.fecha_baja };
+    }
+    return { ...serie, viajes: VIAJES.filter((v) => v.id_serie === serie.id_serie).sort((a, b) => a.fecha_programada.localeCompare(b.fecha_programada)) };
+  }
   if (p === "/api/organizaciones/1/viajes" && method === "GET") {
     const q = new URLSearchParams(path.split("?")[1] ?? "");
     const grupo = q.get("grupo");
@@ -223,11 +435,9 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
       fecha_programada: b.fecha_programada,
       descripcion: b.descripcion ?? null,
       condiciones_requeridas: b.condiciones_requeridas,
-      paradas: b.paradas.map((x, i) => ({
-        id_parada: id * 10 + i + 1, id_viaje: id, orden: i + 1, direccion: x.direccion ?? null,
-        latitud: x.lat, longitud: x.lng, estado: "PENDIENTE" as const, fecha_entrega: null,
-      })),
+      paradas: paradasDelBody(id, b.fecha_programada, b.paradas),
     });
+    v.estimado = tiemposViaje(v.paradas);
     VIAJES.push(v);
     return v;
   }
@@ -253,11 +463,12 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
       if (b.fecha_programada) v.fecha_programada = b.fecha_programada;
       if (b.descripcion !== undefined) v.descripcion = b.descripcion;
       if (b.condiciones_requeridas) v.condiciones_requeridas = b.condiciones_requeridas;
-      if (b.paradas) {
-        v.paradas = b.paradas.map((x, i) => ({
-          id_parada: v.id_viaje * 10 + i + 1, id_viaje: v.id_viaje, orden: i + 1, direccion: x.direccion ?? null,
-          latitud: x.lat, longitud: x.lng, estado: "PENDIENTE" as const, fecha_entrega: null,
-        }));
+      if (b.paradas || b.fecha_programada) {
+        const actuales: ParadaNueva[] = v.paradas.map((x) =>
+          x.id_lugar ? { id_lugar: x.id_lugar } : { lat: x.latitud, lng: x.longitud, direccion: x.direccion ?? undefined }
+        );
+        v.paradas = paradasDelBody(v.id_viaje, v.fecha_programada, b.paradas ?? actuales);
+        v.estimado = tiemposViaje(v.paradas);
       }
       if (v.estado === "CONFIRMADO") volverAAsignado();
       return v;
@@ -353,7 +564,7 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
   }
   const desvChofer = p.match(/^\/api\/choferes\/mis-organizaciones\/(\d+)$/);
   if (desvChofer && method === "DELETE") {
-    return { mensaje: "Te desvinculaste de la PyME", id_organizacion: Number(desvChofer[1]), viajes_cancelados: [] };
+    return { mensaje: "Te desvinculaste de la PyME", id_organizacion: Number(desvChofer[1]), viajes_cancelados: [], series_borradas: [] };
   }
   return undefined;
 }

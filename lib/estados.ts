@@ -17,7 +17,8 @@ export const ESTADO_LABEL: Record<EstadoViaje, string> = {
   EN_CAMINO_A_ORIGEN: "EN CAMINO",
   CARGANDO: "CARGANDO",
   EN_RUTA: "EN RUTA",
-  DESCARGANDO: "DESCARGANDO",
+  // Desde el Paso 3, en un viaje de PyME `DESCARGANDO` es "en una parada" (carga o descarga).
+  DESCARGANDO: "EN PARADA",
   FINALIZADO: "ENTREGADO",
   CANCELADO: "CANCELADO",
 };
@@ -37,7 +38,7 @@ export const ESTADO_LABEL_ACTIVO: Record<EstadoViaje, string> = {
   EN_CAMINO_A_ORIGEN: "En camino al origen",
   CARGANDO: "Cargando",
   EN_RUTA: "En ruta",
-  DESCARGANDO: "Descargando",
+  DESCARGANDO: "En una parada",
   FINALIZADO: "Entregado",
   CANCELADO: "Cancelado",
 };

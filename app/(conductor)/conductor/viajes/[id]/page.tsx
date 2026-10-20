@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { apiPyme } from "@/lib/api-pyme";
 import type { ViajePyme } from "@/lib/types-pyme";
 import { ESTADO_LABEL, ESTADO_LABEL_ACTIVO } from "@/lib/estados";
-import { ordenarParadas, separarDireccion, formatKm, fmtDiaLargo, fmtHora24, PUNTUALIDAD_LABEL } from "@/lib/viajes";
+import { ordenarParadas, separarDireccion, formatKm, fmtDiaLargo, fmtHora24, formatHoras, PUNTUALIDAD_LABEL } from "@/lib/viajes";
 import { etiquetaTipoVehiculo, etiquetaCondicion } from "@/lib/vehiculos";
 import { formatARS, formatDuracion, fmtDate, fmtTime } from "@/lib/utils";
 import MapaRuta from "@/components/MapaRuta";
@@ -243,12 +243,17 @@ export default function ViajeConductorPage() {
         <div className="stat-grid">
           <div className="stat">
             <p className="stat__label">Distancia</p>
-            <p className={`stat__value${km == null ? " stat__value--muted" : ""}`}>{formatKm(km)}</p>
-            <p className="stat__hint">Medida sobre la ruta del mapa</p>
+            <p className={`stat__value${(viaje.estimado?.distancia_km ?? km) == null ? " stat__value--muted" : ""}`}>
+              {formatKm(viaje.estimado?.distancia_km ?? km)}
+            </p>
+            <p className="stat__hint">{viaje.estimado?.distancia_km != null ? "Planificada" : "Medida sobre la ruta del mapa"}</p>
           </div>
           <div className="stat">
             <p className="stat__label">Duración estimada</p>
             <p className={`stat__value${viaje.duracion_estimada == null ? " stat__value--muted" : ""}`}>{formatDuracion(viaje.duracion_estimada)}</p>
+            {viaje.estimado && (
+              <p className="stat__hint">Manejo {formatHoras(viaje.estimado.manejo_horas)} · peón {formatHoras(viaje.estimado.peon_horas)}</p>
+            )}
           </div>
           <div className="stat">
             <p className="stat__label">Paradas</p>
@@ -268,7 +273,7 @@ export default function ViajeConductorPage() {
           <div className="vd__col">
             <div className="card">
               <p className="card-title">Paradas en orden</p>
-              <p className="card-sub">La primera es el origen: ahí iniciás. Cada parada se confirma con el GPS al llegar</p>
+              <p className="card-sub">La primera es el origen: ahí iniciás. En cada parada confirmás al llegar y tocás «Salir» al irte (desde la app)</p>
               <div className="timeline">
                 {paradas.map((p) => {
                   const done = p.estado === "ENTREGADO";
@@ -281,9 +286,15 @@ export default function ViajeConductorPage() {
                       </div>
                       <div className="tl-body">
                         <strong>{p.orden}. {calle}</strong>
-                        <span>{localidad ? `${localidad} · ` : ""}{done ? "Entregada" : "Pendiente"}</span>
+                        <span>{localidad ? `${localidad} · ` : ""}{p.llegada_real && !p.salida_real ? "En la parada" : done ? "Entregada" : "Pendiente"}</span>
                       </div>
-                      <div className="tl-time">{p.fecha_entrega ? `${fmtHora24(p.fecha_entrega)} h` : "—"}</div>
+                      <div className="tl-time">
+                        {p.llegada_real ?? p.fecha_entrega
+                          ? `${fmtHora24((p.llegada_real ?? p.fecha_entrega)!)} h`
+                          : p.llegada_estimada
+                            ? `~${fmtHora24(p.llegada_estimada)} h`
+                            : "—"}
+                      </div>
                     </div>
                   );
                 })}
