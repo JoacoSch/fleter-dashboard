@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import type { ConductorEmpresa } from "@/lib/types-empresa";
+import Aviso from "@/components/Aviso";
 
 export default function ConductoresPage() {
   const { empresaActiva, loading: empresaLoading } = useEmpresa();
@@ -138,15 +139,15 @@ export default function ConductoresPage() {
       </div>
 
       {listError && (
-        <div className="error-banner">{listError}</div>
+        <Aviso>{listError}</Aviso>
       )}
 
       {aprobarError && (
-        <div className="error-banner">{aprobarError}</div>
+        <Aviso>{aprobarError}</Aviso>
       )}
 
       {desafiliarError && (
-        <div className="error-banner">{desafiliarError}</div>
+        <Aviso>{desafiliarError}</Aviso>
       )}
 
       {(loading || empresaLoading) && (

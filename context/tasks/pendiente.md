@@ -16,6 +16,36 @@ falta, dónde se nota en el front y qué habría que agregar.
 
 ---
 
+## Pedidos del 20-10 (comentarios del 19-10)
+
+> Detalle de lo que cambió en la web: `docs/CAMBIOS-UX-20-10.md`.
+
+### Sacar las condiciones especiales
+La web ya **no pide ni muestra** `condiciones_requeridas` (viaje y serie) ni las
+`condiciones` del vehículo. Pedido: sacarlas del modelo de la PyME, o al menos que
+dejen de validarse al confirmar (`POST /api/choferes/viajes/:id/confirmar`). Hoy un
+viaje viejo con condiciones puede rechazar la confirmación con un vehículo sin ellas,
+y el chofer ya no tiene dónde cargarlas.
+
+### Motivo del viaje (campo nuevo)
+Texto libre, obligatorio, máx. 120. En `POST/PUT /api/organizaciones/:id/viajes`,
+en `POST /api/organizaciones/:id/series` (se copia a cada viaje) y en el detalle
+(`GET` de la PyME y del chofer). **La web ya lo pide pero no lo manda**: está
+rotulado "todavía no se guarda". Cuando exista, se manda como `motivo`.
+
+### Todos los campos de carga obligatorios
+`descripcion` (indicaciones) y `motivo` pasan a ser **requeridos** en viaje y serie
+(`400` si vienen vacíos). La web ya no deja enviar sin ellos.
+
+### Licencia en el registro del conductor
+El número y el vencimiento de la licencia no se usan en ningún flujo (sólo se ven en
+el admin). Más adelante la idea es pedir **foto de la licencia** para verificarla.
+Pedido: hacer `nro_licencia` y `licencia_vencimiento` **opcionales** en
+`POST /api/auth/registro-conductor`. Hasta que lo estén, la web conserva el paso
+(si se saca, el registro falla con `400`).
+
+---
+
 ## ⚠️ Auth de staging caída — bloquea toda verificación (19-08)
 
 > Estado al cierre del 19-08. Detalle en `ESTADO-REAL.md` → "Intento de

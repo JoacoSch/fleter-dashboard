@@ -10,6 +10,7 @@ import {
   type NuevoVehiculo,
   type VehiculoFlota,
 } from "@/lib/types-empresa";
+import Aviso from "@/components/Aviso";
 
 const TIPOS = [
   { value: "camioneta", label: "Camioneta" },
@@ -296,7 +297,7 @@ export default function FlotaPage() {
               </div>
             </div>
 
-            {formError && <p className="auth-error">{formError}</p>}
+            {formError && <Aviso>{formError}</Aviso>}
 
             <div className="form-actions form-actions--end">
               <button type="button" className="btn btn--ghost" onClick={() => setShowForm(false)}>
@@ -310,8 +311,8 @@ export default function FlotaPage() {
         </div>
       )}
 
-      {deleteError && <p className="auth-error">{deleteError}</p>}
-      {listError && <p className="auth-error">{listError}</p>}
+      {deleteError && <Aviso>{deleteError}</Aviso>}
+      {listError && <Aviso>{listError}</Aviso>}
 
       {loadingList && (
         <div className="stack stack--lg">

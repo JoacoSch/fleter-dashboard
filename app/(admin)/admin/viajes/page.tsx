@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { fmtDate } from "@/lib/utils";
+import { fmtDate, formatARS } from "@/lib/utils";
 import { ESTADOS_VIAJE, ZONAS, type AdminViajesResponse } from "@/lib/types-admin";
 import type { EstadoViaje, Zona } from "@/lib/types-admin";
 import { Pagination } from "@/components/admin/Pagination";
 import { RangoPicker, hoyISO } from "@/components/SelectorFecha";
+import Select from "@/components/Select";
 
 const LIMIT = 50;
 
@@ -48,20 +49,24 @@ export default function AdminViajesPage() {
       </div>
 
       <div className="admin-filters">
-        <label className="admin-filter">
+        <div className="admin-filter">
           <span>Estado</span>
-          <select value={estado} onChange={(e) => reset(setEstado, e.target.value as EstadoViaje | "")}>
-            <option value="">Todos</option>
-            {ESTADOS_VIAJE.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
-          </select>
-        </label>
-        <label className="admin-filter">
+          <Select
+            ariaLabel="Estado"
+            value={estado || "TODOS"}
+            onChange={(v) => reset(setEstado, v === "TODOS" ? "" : v)}
+            opciones={[{ value: "TODOS" as const, label: "Todos" }, ...ESTADOS_VIAJE.map((s) => ({ value: s, label: s.replace(/_/g, " ") }))]}
+          />
+        </div>
+        <div className="admin-filter">
           <span>Zona</span>
-          <select value={zona} onChange={(e) => reset(setZona, e.target.value as Zona | "")}>
-            <option value="">Todas</option>
-            {ZONAS.map((z) => <option key={z} value={z}>{z}</option>)}
-          </select>
-        </label>
+          <Select
+            ariaLabel="Zona"
+            value={zona || "TODAS"}
+            onChange={(v) => reset(setZona, v === "TODAS" ? "" : v)}
+            opciones={[{ value: "TODAS" as const, label: "Todas" }, ...ZONAS.map((z) => ({ value: z, label: z }))]}
+          />
+        </div>
         <div className="admin-filter">
           <span id="admin-viajes-periodo">Período</span>
           {/* Un solo control para los dos extremos: sueltos se podía pedir
@@ -106,7 +111,7 @@ export default function AdminViajesPage() {
               <span className="admin-table__muted">{v.conductor?.usuario ? `${v.conductor.usuario.nombre} ${v.conductor.usuario.apellido}` : "—"}</span>
               <span><span className={`zone-tag ${v.zona}`}>{v.zona}</span></span>
               <span><span className={`status ${v.estado}`}>{v.estado.replace(/_/g, " ")}</span></span>
-              <span className="admin-table__muted">{`$${(v.precio_real ?? v.precio_estimado).toLocaleString("es-AR")}`}</span>
+              <span className="admin-table__muted">{formatARS(v.precio_real ?? v.precio_estimado)}</span>
               <span className="admin-table__muted">{fmtDate(v.creado_en)}</span>
             </Link>
           ))

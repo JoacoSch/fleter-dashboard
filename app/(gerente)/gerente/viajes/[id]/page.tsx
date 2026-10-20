@@ -15,6 +15,7 @@ import {
   type ViajeDetalleGerente,
   type ViajeEmpresa,
 } from "@/lib/types-empresa";
+import Aviso from "@/components/Aviso";
 
 /**
  * El detalle se arma con dos endpoints porque ninguno alcanza solo:
@@ -206,7 +207,7 @@ export default function GerenteViajeDetallePage() {
         <button className="btn btn--ghost back-link" onClick={() => router.back()} type="button">
           ← Volver
         </button>
-        <div className="error-banner">{error ?? "Viaje no encontrado."}</div>
+        <Aviso>{error ?? "Viaje no encontrado."}</Aviso>
       </div>
     );
   }
@@ -243,7 +244,7 @@ export default function GerenteViajeDetallePage() {
       </div>
 
       {accionError && (
-        <div className="error-banner">{accionError}</div>
+        <Aviso>{accionError}</Aviso>
       )}
 
       <div className="stack stack--lg">
@@ -332,7 +333,7 @@ export default function GerenteViajeDetallePage() {
             >
               {remitoLoading ? "Abriendo..." : "Ver remito (PDF)"}
             </button>
-            {remitoError && <p className="error-text">{remitoError}</p>}
+            {remitoError && <Aviso>{remitoError}</Aviso>}
           </div>
         )}
 

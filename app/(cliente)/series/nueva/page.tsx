@@ -10,6 +10,7 @@ import { apiPyme } from "@/lib/api-pyme";
 import { describirRecurrencia, fmtFechaCorta } from "@/lib/series";
 import { fmtDiaLargo, fmtHora24 } from "@/lib/viajes";
 import type { Chofer, Lugar, SerieCreada } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 const MOTIVO_SALTEADA: Record<string, string> = {
   PASADA: "ya pasó",
@@ -54,10 +55,10 @@ export default function NuevaSeriePage() {
         </div>
         <div className="card stack" style={{ maxWidth: 560 }}>
           {salteadas.length > 0 && (
-            <p className="note note--warn">
+            <Aviso tipo="warn">
               No se crearon {salteadas.length} fecha{salteadas.length !== 1 ? "s" : ""}:{" "}
               {salteadas.map((s) => `${fmtFechaCorta(s.fecha)} (${MOTIVO_SALTEADA[s.motivo] ?? s.motivo})`).join(", ")}.
-            </p>
+            </Aviso>
           )}
           {ajustadas.length > 0 && (
             <p className="note">
@@ -91,7 +92,7 @@ export default function NuevaSeriePage() {
         <p>Un recorrido que se repite. Creamos de una vez todos los viajes y se los asignamos a tu chofer.</p>
       </div>
 
-      {errorCarga && <div className="error-banner mb-18">{errorCarga}</div>}
+      {errorCarga && <Aviso>{errorCarga}</Aviso>}
 
       {(cargandoPerfil || (!choferes && !errorCarga)) && <div className="card skeleton" style={{ maxWidth: 560, height: 320 }} />}
 

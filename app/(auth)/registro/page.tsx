@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { Building2, Truck, Warehouse, ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import AuthShell from "@/components/AuthShell";
+import Aviso from "@/components/Aviso";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function RegistroPage() {
   const { register } = useAuth();
@@ -111,12 +113,12 @@ export default function RegistroPage() {
             </div>
             <div className="field">
               <label htmlFor="password">Contraseña</label>
-              <input id="password" type="password" placeholder="Mínimo 8 caracteres" value={form.password} onChange={set("password")} required minLength={8} autoComplete="new-password" />
+              <PasswordInput id="password" placeholder="Mínimo 8 caracteres" value={form.password} onChange={set("password")} required minLength={8} autoComplete="new-password" />
             </div>
           </div>
         </section>
 
-        {error && <p className="auth-error">{error}</p>}
+        {error && <Aviso>{error}</Aviso>}
 
         <div className="form-actions">
           <p className="auth-footer">

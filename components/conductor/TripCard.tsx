@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { Route, Clock, MapPin, User, Building2, ChevronDown, ChevronUp } from "lucide-react";
 import { ESTADO_LABEL } from "@/lib/estados";
 import { separarDireccion, ordenarParadas, formatKm, fmtHora24 } from "@/lib/viajes";
-import { etiquetaCondicion } from "@/lib/vehiculos";
-import { formatDuracion } from "@/lib/utils";
+import { formatARS, formatDuracion } from "@/lib/utils";
 import { useDistanciaRuta } from "@/hooks/useDistanciaRuta";
 import MapaRuta from "@/components/MapaRuta";
 
@@ -92,9 +91,6 @@ export default function TripCard({
             <span className={`status ${viaje.estado}`}>{ESTADO_LABEL[viaje.estado as keyof typeof ESTADO_LABEL] ?? viaje.estado}</span>
           )}
           {viaje.zona && <span className={`zone-tag ${viaje.zona}`}>{viaje.zona}</span>}
-          {viaje.condiciones_req?.map((c) => (
-            <span key={c.condicion} className="cond">{etiquetaCondicion(c.condicion)}</span>
-          ))}
         </div>
 
         <div className="route-stops">
@@ -134,7 +130,7 @@ export default function TripCard({
       <div className="trip-card__side" onClick={(e) => e.stopPropagation()}>
         {precio != null && (
           <div>
-            <p className="trip-card__price">{"$" + precio.toLocaleString("es-AR")}</p>
+            <p className="trip-card__price">{formatARS(precio)}</p>
             <p className="trip-card__price-note">{viaje.precio_real != null ? "Precio final · antes de la comisión de Fleter" : TARIFA_NOTA}</p>
           </div>
         )}

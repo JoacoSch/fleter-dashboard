@@ -32,8 +32,11 @@
   --content-pad-tablet: 20px 20px 48px;
   --content-pad-mobile: 16px 16px 96px;
   --page-narrow: 560px;
-  --page-medium: 840px;
-  --page-wide: 1000px;
+  /* 20-10: más anchos que el documento (840 / 1000). Con monitores de 1440+
+     quedaba mucho vacío a la derecha; ahora además se centran (globals.css). */
+  --page-medium: 960px;
+  --page-wide: 1240px;
+  --page-max: 1440px;
   --grid-gap: 16px;
 
   /* Breakpoints (documentales: CSS no admite var() en @media).

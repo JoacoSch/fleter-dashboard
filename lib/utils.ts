@@ -7,8 +7,13 @@ export function formatDuracion(minutos: number | null | undefined): string {
   return `${h}h ${m}min`;
 }
 
+/** Monto con dos decimales, sin signo: `1.409,72`. */
+export function fmtPrecio(n: number): string {
+  return n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function formatARS(n: number): string {
-  return "$" + n.toLocaleString("es-AR");
+  return "$" + fmtPrecio(n);
 }
 
 export function fmtDate(iso: string): string {

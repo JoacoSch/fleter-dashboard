@@ -302,7 +302,8 @@ export interface SerieNueva {
   fecha_desde: string;
   fecha_hasta?: string;
   paradas: ParadaNueva[];
-  condiciones_requeridas: string[];
+  /** Opcional en la API. La web ya no lo manda (19-10). */
+  condiciones_requeridas?: string[];
   descripcion?: string;
 }
 
@@ -333,7 +334,8 @@ export interface NuevoViajePyme {
   id_conductor: number;
   fecha_programada: string;
   paradas: ParadaNueva[];
-  condiciones_requeridas: string[];
+  /** Opcional en la API. La web ya no lo manda: las condiciones especiales se sacaron (19-10). */
+  condiciones_requeridas?: string[];
   descripcion?: string;
 }
 

@@ -8,7 +8,11 @@ import ParadasEditor, {
   validarParadas,
   type ParadaForm,
 } from "@/components/ParadasEditor";
-import { CondicionesSelector, labelStyle, toggleEnSet } from "@/components/ViajeForm";
+import { labelStyle } from "@/components/ViajeForm";
+import MapaParadas from "@/components/MapaParadas";
+import Select from "@/components/Select";
+import Aviso from "@/components/Aviso";
+import { FechaPicker } from "@/components/SelectorFecha";
 import {
   DESDE_MAX_DIAS,
   DIAS,
@@ -45,7 +49,7 @@ export default function SerieForm({
   const [desde, setDesde] = useState(sumarDias(hoy, 1));
   const [hasta, setHasta] = useState("");
   const [paradas, setParadas] = useState<ParadaForm[]>(paradasVacias());
-  const [condiciones, setCondiciones] = useState<Set<string>>(new Set());
+  const [motivo, setMotivo] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +78,8 @@ export default function SerieForm({
     if (frecuencia === "DIAS_SEMANA" && diasSemana.size === 0) return setError("Elegí al menos un día de la semana.");
     const errorParadas = validarParadas(paradas);
     if (errorParadas) return setError(errorParadas);
+    if (!motivo.trim()) return setError("Contá el motivo de los viajes.");
+    if (!descripcion.trim()) return setError("Completá las indicaciones para el chofer.");
 
     setLoading(true);
     try {
@@ -87,8 +93,7 @@ export default function SerieForm({
         fecha_desde: desde,
         ...(hasta ? { fecha_hasta: hasta } : {}),
         paradas: paradasAEnvio(paradas),
-        condiciones_requeridas: Array.from(condiciones),
-        ...(descripcion.trim() ? { descripcion: descripcion.trim() } : {}),
+        descripcion: descripcion.trim(),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo crear la serie.");
@@ -106,22 +111,19 @@ export default function SerieForm({
   });
 
   return (
-    <form onSubmit={handleSubmit} style={{ maxWidth: 560 }}>
+    <div className="form-con-mapa">
+    <form onSubmit={handleSubmit} className="form-con-mapa__form">
       <div className="card" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <div>
           <label htmlFor="serie-chofer" style={labelStyle}>Chofer</label>
-          <select
+          <Select
             id="serie-chofer"
-            className="input"
             value={idConductor}
-            onChange={(e) => setIdConductor(e.target.value === "" ? "" : Number(e.target.value))}
+            onChange={setIdConductor}
+            placeholder="Elegí un chofer…"
             required
-          >
-            <option value="">Elegí un chofer…</option>
-            {choferes.map((c) => (
-              <option key={c.id_conductor} value={c.id_conductor}>{c.nombre} {c.apellido}</option>
-            ))}
-          </select>
+            opciones={choferes.map((c) => ({ value: c.id_conductor, label: `${c.nombre} ${c.apellido}` }))}
+          />
           <p className="note" style={{ marginTop: 8 }}>
             Le asignamos todos los viajes de la serie. Los confirma o rechaza uno por uno.
           </p>
@@ -129,14 +131,12 @@ export default function SerieForm({
 
         <div>
           <label htmlFor="serie-frecuencia" style={labelStyle}>Se repite</label>
-          <select
+          <Select
             id="serie-frecuencia"
-            className="input"
             value={frecuencia}
-            onChange={(e) => setFrecuencia(e.target.value as FrecuenciaSerie)}
-          >
-            {FRECUENCIAS.map((f) => <option key={f} value={f}>{FRECUENCIA_LABEL[f]}</option>)}
-          </select>
+            onChange={setFrecuencia}
+            opciones={FRECUENCIAS.map((f) => ({ value: f, label: FRECUENCIA_LABEL[f] }))}
+          />
 
           {frecuencia === "DIAS_SEMANA" && (
             <div className="dias-semana" style={{ marginTop: 10 }}>
@@ -154,15 +154,23 @@ export default function SerieForm({
             </div>
           )}
           {frecuencia === "SEMANAL" && (
-            <select className="input" style={{ marginTop: 10 }} aria-label="Día de la semana" value={diaSemana} onChange={(e) => setDiaSemana(Number(e.target.value))}>
-              {DIAS.map((d) => <option key={d.n} value={d.n}>{d.nombre}</option>)}
-            </select>
+            <Select
+              className="mt-10"
+              ariaLabel="Día de la semana"
+              value={diaSemana}
+              onChange={setDiaSemana}
+              opciones={DIAS.map((d) => ({ value: d.n, label: d.nombre }))}
+            />
           )}
           {frecuencia === "MENSUAL" && (
             <>
-              <select className="input" style={{ marginTop: 10 }} aria-label="Día del mes" value={diaMes} onChange={(e) => setDiaMes(Number(e.target.value))}>
-                {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Día {n}</option>)}
-              </select>
+              <Select
+                className="mt-10"
+                ariaLabel="Día del mes"
+                value={diaMes}
+                onChange={setDiaMes}
+                opciones={Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: `Día ${i + 1}` }))}
+              />
               {diaMes > 28 && (
                 <p className="note" style={{ marginTop: 8 }}>
                   En los meses que no tienen día {diaMes}, el viaje va el último día del mes.
@@ -174,38 +182,32 @@ export default function SerieForm({
 
         <div className="form-row">
           <div>
-            <label htmlFor="serie-hora" style={labelStyle}>Hora</label>
-            <input id="serie-hora" type="time" className="input" value={hora} onChange={(e) => setHora(e.target.value)} required />
-          </div>
-          <div />
-        </div>
-
-        <div className="form-row">
-          <div>
-            <label htmlFor="serie-desde" style={labelStyle}>Desde</label>
-            <input
+            <label htmlFor="serie-desde" style={labelStyle}>Desde y hora</label>
+            <FechaPicker
               id="serie-desde"
-              type="date"
-              className="input"
+              value={desde}
+              hora={hora}
+              conHora
+              required
               min={hoy}
               max={sumarDias(hoy, DESDE_MAX_DIAS)}
-              value={desde}
-              onChange={(e) => setDesde(e.target.value)}
-              required
+              onChange={(f, h) => {
+                setDesde(f);
+                if (h) setHora(h);
+              }}
             />
           </div>
           <div>
             <label htmlFor="serie-hasta" style={labelStyle}>
               Hasta <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional)</span>
             </label>
-            <input
+            <FechaPicker
               id="serie-hasta"
-              type="date"
-              className="input"
+              value={hasta}
               min={desde}
               max={hastaMax}
-              value={hasta}
-              onChange={(e) => setHasta(e.target.value)}
+              placeholder="Sin fecha de fin"
+              onChange={(f) => setHasta(f)}
             />
           </div>
         </div>
@@ -219,32 +221,35 @@ export default function SerieForm({
         </div>
 
         <div>
-          <label style={labelStyle}>
-            Condiciones especiales <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional)</span>
-          </label>
-          <CondicionesSelector value={condiciones} onToggle={(c) => setCondiciones((prev) => toggleEnSet(prev, c))} />
+          <label htmlFor="serie-motivo" style={labelStyle}>Motivo de los viajes</label>
+          <input
+            id="serie-motivo"
+            className="input"
+            maxLength={120}
+            placeholder="Ej.: reparto semanal a sucursales"
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            required
+          />
+          {/* No persiste: no hay campo en la API todavía (pedido al backend). */}
+          <p className="note" style={{ marginTop: 8 }}>Todavía no se guarda con la serie: lo estamos sumando.</p>
         </div>
 
         <div>
-          <label htmlFor="serie-descripcion" style={labelStyle}>
-            Indicaciones <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional)</span>
-          </label>
+          <label htmlFor="serie-descripcion" style={labelStyle}>Indicaciones para el chofer</label>
           <textarea
             id="serie-descripcion"
             className="input"
             rows={3}
             maxLength={500}
+            placeholder="Qué lleva, a quién preguntar, horario de recepción…"
             value={descripcion}
             onChange={(e) => setDescripcion(e.target.value)}
+            required
           />
         </div>
 
-        {error && (
-          <p style={{ fontSize: 12.5, color: "var(--err)", background: "var(--err-soft)", padding: "8px 12px", borderRadius: "var(--radius-sm)" }}>
-            {error}
-          </p>
-        )}
-
+        {error && <Aviso onCerrar={() => setError(null)}>{error}</Aviso>}
         <div style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
           <button
             type="submit"
@@ -257,5 +262,7 @@ export default function SerieForm({
         </div>
       </div>
     </form>
+    <MapaParadas paradas={paradas} />
+    </div>
   );
 }

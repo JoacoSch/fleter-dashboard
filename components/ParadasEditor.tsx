@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { MapPin, X } from "lucide-react";
 import AddressInput from "@/components/AddressInput";
+import Select from "@/components/Select";
 import { MAX_PARADAS, type Lugar, type ParadaNueva } from "@/lib/types-pyme";
 
 /** Una parada del formulario: dirección libre (con coordenadas de Places) o un lugar guardado. */
@@ -123,17 +124,14 @@ export default function ParadasEditor({
                   />
                 )}
                 {lugares.length > 0 && parada.id_lugar == null && (
-                  <select
-                    className="input parada-lugar__select"
-                    aria-label="Elegir un lugar guardado"
+                  <Select
+                    className="parada-lugar__select"
+                    ariaLabel="Elegir un lugar guardado"
                     value=""
-                    onChange={(e) => e.target.value && elegirLugar(parada.id, Number(e.target.value))}
-                  >
-                    <option value="">Guardados</option>
-                    {lugares.map((l) => (
-                      <option key={l.id_lugar} value={l.id_lugar}>{l.nombre}</option>
-                    ))}
-                  </select>
+                    placeholder="Guardados"
+                    onChange={(idLugar) => elegirLugar(parada.id, idLugar)}
+                    opciones={lugares.map((l) => ({ value: l.id_lugar, label: l.nombre }))}
+                  />
                 )}
                 {!isOrigen && !isDestino && (
                   <button

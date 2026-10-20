@@ -8,12 +8,14 @@ import { useSocket } from "@/hooks/useSocket";
 import { apiPyme } from "@/lib/api-pyme";
 import { formatARS, fmtDate } from "@/lib/utils";
 import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
-import { BarChart2, ClipboardList, Truck, FileText, User, LogOut, Users, IdCard, Repeat, MapPin } from "lucide-react";
+import { BarChart2, ClipboardList, Truck, FileText, User, LogOut, Users, IdCard, Repeat, MapPin, X } from "lucide-react";
 import TemaToggle from "@/components/TemaToggle";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth-server";
 import AppShell from "@/components/shells/AppShell";
 import Isotipo from "@/components/Isotipo";
+import Aviso from "@/components/Aviso";
+import { SesionServidorProvider } from "@/hooks/useSesionServidor";
 
 interface RecentViaje {
   id_viaje: number;
@@ -52,6 +54,11 @@ export default function ClienteShell({
   const [totalViajes, setTotalViajes] = useState(0);
   const [activeViajes, setActiveViajes] = useState<RecentViaje[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  /**
+   * El banner de viaje en curso se puede ocultar. Se recuerda para qué viajes se
+   * ocultó: si arranca otro, vuelve a aparecer.
+   */
+  const [bannerOculto, setBannerOculto] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -128,6 +135,8 @@ export default function ClienteShell({
     };
   }, [socket, orgId, aplicarViajes]);
 
+  const claveActivos = activeViajes.map((v) => v.id_viaje).join(",");
+
   async function handleLogout() {
     await logout();
     router.push("/login");
@@ -145,7 +154,7 @@ export default function ClienteShell({
         {/* CTA */}
         <Link href="/pedir-viaje" className="sidebar__new">
           <span className="sidebar__new-plus">+</span>
-          Pedir un viaje
+          <span className="sidebar__new-label">Pedir un viaje</span>
         </Link>
 
         {/* Nav */}
@@ -272,15 +281,17 @@ export default function ClienteShell({
           {/* Client-only, igual que en el sidebar: ver comentario de arriba. */}
           <p className="topbar__company" suppressHydrationWarning>{empresa}</p>
         </header>
-        {avisos.map((a) => (
-          <div key={a.id} className="note note--warn note--row" role="status">
-            <Link href={`/viajes/${a.id_viaje}`}>{a.texto}</Link>
-            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setAvisos((p) => p.filter((x) => x.id !== a.id))}>
-              Cerrar
-            </button>
+        {avisos.length > 0 && (
+          <div className="shell-avisos">
+            {avisos.map((a) => (
+              <Aviso key={a.id} tipo="warn" onCerrar={() => setAvisos((p) => p.filter((x) => x.id !== a.id))}>
+                <Link href={`/viajes/${a.id_viaje}`}>{a.texto}</Link>
+              </Aviso>
+            ))}
           </div>
-        ))}
-        {activeViajes.length > 0 && (
+        )}
+        {activeViajes.length > 0 && bannerOculto !== claveActivos && (
+          <div className="active-trip-banner__wrap">
           <Link
             href={
               activeViajes.length === 1
@@ -306,9 +317,18 @@ export default function ClienteShell({
             </span>
             <span className="active-trip-banner__cta">Ver seguimiento →</span>
           </Link>
+          <button
+            type="button"
+            className="active-trip-banner__cerrar"
+            aria-label="Ocultar aviso de viaje en curso"
+            onClick={() => setBannerOculto(claveActivos)}
+          >
+            <X size={14} />
+          </button>
+          </div>
         )}
         <main className="content">
-          {children}
+          <SesionServidorProvider user={user}>{children}</SesionServidorProvider>
         </main>
       </div>
     </AppShell>

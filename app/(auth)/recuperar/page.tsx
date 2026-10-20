@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, MailCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import AuthShell from "@/components/AuthShell";
+import Aviso from "@/components/Aviso";
 
 export default function RecuperarPage() {
   const { sendRecovery } = useAuth();
@@ -65,7 +66,7 @@ export default function RecuperarPage() {
               />
             </div>
 
-            {error && <p className="auth-error">{error}</p>}
+            {error && <Aviso>{error}</Aviso>}
 
             <button type="submit" className="btn btn--primary btn--full" disabled={loading}>
               {loading ? "Enviando..." : "Enviar link de recuperación"}

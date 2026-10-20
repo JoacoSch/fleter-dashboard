@@ -7,6 +7,7 @@ import { useSocket } from "@/hooks/useSocket";
 import { esEnCurso } from "@/lib/estados";
 import TripCard, { type TripCardViaje } from "@/components/conductor/TripCard";
 import type { ViajePyme } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 type Tab = "por_confirmar" | "confirmados" | "en_curso" | "historial";
 
@@ -110,7 +111,7 @@ export default function MisViajesPage() {
         ))}
       </div>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && <Aviso>{error}</Aviso>}
 
       <div className="trip-cards">
         {loading && Array.from({ length: 2 }).map((_, i) => <div key={i} className="trip-card skeleton" />)}

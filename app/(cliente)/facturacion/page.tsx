@@ -8,6 +8,7 @@ import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { formatARS, fmtDate } from "@/lib/utils";
 import { separarDireccion, fmtHora24 } from "@/lib/viajes";
 import type { MesComprobantes } from "@/lib/facturacion-cliente";
+import Aviso from "@/components/Aviso";
 
 /**
  * Facturación — versión "comprobantes por mes" (15-09). Cómo se cobra sigue
@@ -22,11 +23,12 @@ export default function FacturacionPage() {
   const [remitoError, setRemitoError] = useState<{ id: number; msg: string } | null>(null);
 
   useEffect(() => {
-    fetch(`/api/facturacion/cliente?tz=${new Date().getTimezoneOffset()}`)
+    const org = orgId != null ? `&org=${orgId}` : "";
+    fetch(`/api/facturacion/cliente?tz=${new Date().getTimezoneOffset()}${org}`)
       .then((r) => { if (!r.ok) throw new Error(`Error ${r.status}`); return r.json() as Promise<{ meses: MesComprobantes[] }>; })
       .then((d) => setMeses(d.meses))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Error al cargar los comprobantes"));
-  }, []);
+  }, [orgId]);
 
   async function abrirRemito(id: number) {
     setAbriendo(id);
@@ -56,7 +58,7 @@ export default function FacturacionPage() {
         total del mes para orientarte: es informativo y puede no coincidir con lo que se facture.
       </p>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && <Aviso>{error}</Aviso>}
 
       {!meses && !error && (
         <div className="fact-month skeleton" />

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
+import Aviso from "@/components/Aviso";
 
 interface PerfilData {
   nombre: string;
@@ -128,7 +129,7 @@ export default function PerfilPage() {
       )}
 
       {!loading && error && (
-        <div className="error-banner page-narrow">{error}</div>
+        <Aviso>{error}</Aviso>
       )}
 
       {!loading && !error && perfil && (
@@ -188,7 +189,7 @@ export default function PerfilPage() {
           {/* Acciones de edición */}
           {editing && (
             <div className="perfil-actions">
-              {saveError && <p className="auth-error">{saveError}</p>}
+              {saveError && <Aviso>{saveError}</Aviso>}
               <div className="perfil-actions__row">
                 <button
                   className="btn btn--primary"

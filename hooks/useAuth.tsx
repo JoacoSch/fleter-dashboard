@@ -148,8 +148,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       try {
         const token = await user.getIdToken();
-        await setCookieToken(token);
-        const profile = await fetchProfile();
+        // En paralelo: `/auth/me` va con el token en el header, no necesita la cookie.
+        const [, profile] = await Promise.all([setCookieToken(token), fetchProfile()]);
         setState({ user, profile, role: profile.rol, loading: false });
       } catch {
         setState({ user, profile: null, role: null, loading: false });

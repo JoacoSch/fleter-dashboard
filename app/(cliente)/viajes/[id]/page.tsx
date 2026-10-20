@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Radio, FileDown, Repeat, MapPin } from "lucide-react";
 import { apiPyme } from "@/lib/api-pyme";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
-import { formatARS, fmtDate, fmtTime, formatDuracion } from "@/lib/utils";
+import { formatARS, fmtDate, fmtTime, formatDuracion, fmtPrecio } from "@/lib/utils";
 import { ESTADO_LABEL, ESTADO_LABEL_ACTIVO, ESTADOS_TERMINALES, esFinalizado, esEnCurso, esProximo } from "@/lib/estados";
 import {
   ordenarParadas,
@@ -15,14 +15,16 @@ import {
   fmtDiaLargo,
   fmtHora24,
   formatHoras,
-  formatDiferencia,
+  formatDiferencia, tonoDiferencia,
   formatMin,
   PUNTUALIDAD_LABEL,
 } from "@/lib/viajes";
-import { etiquetaTipoVehiculo, etiquetaCondicion } from "@/lib/vehiculos";
+import { etiquetaTipoVehiculo } from "@/lib/vehiculos";
 import MapaRuta from "@/components/MapaRuta";
 import ContactoConductor from "@/components/ContactoConductor";
 import type { CausaCancelacion, Chofer, ViajePyme } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
+import Select from "@/components/Select";
 
 const CAUSA_LABEL: Record<CausaCancelacion, string> = {
   CHOFER: "Lo canceló el chofer",
@@ -156,7 +158,7 @@ export default function ViajeDetallePage() {
     return (
       <div>
         {volver}
-        <div className="error-banner">{error ?? "Viaje no encontrado."}</div>
+        <Aviso>{error ?? "Viaje no encontrado."}</Aviso>
       </div>
     );
   }
@@ -226,7 +228,7 @@ export default function ViajeDetallePage() {
               <div className="vd__price-block">
                 <p className="vd__price-label">{viaje.precio_real != null ? "Precio final" : "Precio estimado"}</p>
                 <p className="vd__price">
-                  <sup>$</sup>{(viaje.precio_real ?? viaje.precio_estimado).toLocaleString("es-AR")}
+                  <sup>$</sup>{fmtPrecio(viaje.precio_real ?? viaje.precio_estimado)}
                 </p>
                 <p className="vd__price-hint">
                   {viaje.precio_real != null
@@ -263,18 +265,21 @@ export default function ViajeDetallePage() {
             </div>
 
             {viaje.estado === "CONFIRMADO" && (
-              <p className="note note--warn">Si editás o reasignás un viaje confirmado, el chofer tiene que volver a confirmarlo.</p>
+              <Aviso tipo="warn">Si editás o reasignás un viaje confirmado, el chofer tiene que volver a confirmarlo.</Aviso>
             )}
 
             {panel === "reasignar" && (
               <div className="stack stack--tight">
                 <label className="metric__label" htmlFor="nuevo-chofer">Nuevo chofer</label>
-                <select id="nuevo-chofer" className="input" value={nuevoChofer} onChange={(e) => setNuevoChofer(e.target.value === "" ? "" : Number(e.target.value))}>
-                  <option value="">Elegí un chofer…</option>
-                  {choferes.filter((c) => c.id_conductor !== viaje.id_conductor).map((c) => (
-                    <option key={c.id_conductor} value={c.id_conductor}>{c.nombre} {c.apellido}</option>
-                  ))}
-                </select>
+                <Select
+                  id="nuevo-chofer"
+                  value={nuevoChofer}
+                  onChange={setNuevoChofer}
+                  placeholder="Elegí un chofer…"
+                  opciones={choferes
+                    .filter((c) => c.id_conductor !== viaje.id_conductor)
+                    .map((c) => ({ value: c.id_conductor, label: `${c.nombre} ${c.apellido}` }))}
+                />
                 <div className="cluster">
                   <button
                     type="button"
@@ -294,7 +299,7 @@ export default function ViajeDetallePage() {
                 <label className="metric__label" htmlFor="motivo">Motivo (opcional)</label>
                 <textarea id="motivo" className="input" rows={2} maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
                 {esEnCurso(viaje.estado) && (
-                  <p className="note note--warn">El viaje está en curso: al cancelarlo se corta el seguimiento.</p>
+                  <Aviso tipo="warn">El viaje está en curso: al cancelarlo se corta el seguimiento.</Aviso>
                 )}
                 <div className="cluster">
                   <button
@@ -311,21 +316,21 @@ export default function ViajeDetallePage() {
             )}
 
             {aviso && <p className="note">{aviso}</p>}
-            {accionError && <p className="error-text">{accionError}</p>}
+            {accionError && <Aviso>{accionError}</Aviso>}
           </div>
         </div>
 
         {viaje.estado === "CANCELADO" && (
-          <p className="note note--warn">
+          <Aviso tipo="warn">
             {viaje.causa_cancelacion ? CAUSA_LABEL[viaje.causa_cancelacion] : "Viaje cancelado"}
             {viaje.motivo_cancelacion ? ` · ${viaje.motivo_cancelacion}` : ""}
-          </p>
+          </Aviso>
         )}
         {viaje.estado === "RECHAZADO" && (
-          <p className="note note--warn">El chofer rechazó el viaje. Podés crear uno nuevo y asignarlo a otro chofer.</p>
+          <Aviso tipo="warn">El chofer rechazó el viaje. Podés crear uno nuevo y asignarlo a otro chofer.</Aviso>
         )}
         {viaje.estado === "VENCIDO" && (
-          <p className="note note--warn">Se cerró la ventana de inicio sin que el viaje arrancara.</p>
+          <Aviso tipo="warn">Se cerró la ventana de inicio sin que el viaje arrancara.</Aviso>
         )}
 
         <div className="stat-grid">
@@ -453,8 +458,8 @@ export default function ViajeDetallePage() {
                         {p.manejo_estimado_min == null && p.orden === 1 ? "—" : formatMin(p.manejo_estimado_min)}
                         <span className="tiempos-table__real">{formatMin(p.manejo_real_min)}</span>
                       </span>
-                      <span className={p.diferencia_min == null ? "admin-table__muted" : p.diferencia_min > 0 ? "tiempos-table__tarde" : "tiempos-table__ok"}>
-                        {formatDiferencia(p.diferencia_min)}
+                      <span>
+                        <DiferenciaPill min={p.diferencia_min} />
                       </span>
                     </div>
                   ))}
@@ -473,7 +478,7 @@ export default function ViajeDetallePage() {
                     </div>
                   )}
                 </div>
-                <p className="note" style={{ marginTop: 8 }}>Arriba lo estimado, abajo lo real. Diferencia positiva = llegó tarde.</p>
+                <p className="note" style={{ marginTop: 8 }}>Arriba lo estimado, abajo lo real. Rojo: llegó tarde · amarillo: llegó temprano. Cuanto más intenso, mayor el desvío.</p>
               </div>
             )}
 
@@ -481,16 +486,6 @@ export default function ViajeDetallePage() {
               <p className="card-title">Carga</p>
               <p className="card-sub">Lo que se pidió al crear el viaje</p>
               <div className="kv-grid">
-                <div className="kv">
-                  <span>Condiciones requeridas</span>
-                  {viaje.condiciones_requeridas.length > 0 ? (
-                    <div className="cred-list">
-                      {viaje.condiciones_requeridas.map((c) => <span key={c} className="cond">{etiquetaCondicion(c)}</span>)}
-                    </div>
-                  ) : (
-                    <strong>Ninguna</strong>
-                  )}
-                </div>
                 <div className="kv">
                   <span>Indicaciones</span>
                   <strong className={viaje.descripcion ? "kv__texto" : undefined}>{viaje.descripcion || "—"}</strong>
@@ -594,5 +589,27 @@ export default function ViajeDetallePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Diferencia entre la llegada real y la estimada. Rojo = tarde, amarillo =
+ * temprano; el color se intensifica con el desvío (tope en 30 min).
+ */
+function DiferenciaPill({ min }: { min: number | null | undefined }) {
+  const { tono, intensidad } = tonoDiferencia(min);
+  if (min == null) return <span className="admin-table__muted">—</span>;
+  if (!tono) return <span className="tiempos-dif">{formatDiferencia(min)}</span>;
+  // Entre 12 % y 60 % de mezcla: aun con 1 min de desvío se ve el color.
+  const pct = Math.round(12 + intensidad * 48);
+  const base = tono === "tarde" ? "var(--err)" : "var(--warn)";
+  return (
+    <span
+      className={`tiempos-dif tiempos-dif--${tono}`}
+      style={{ background: `color-mix(in srgb, ${base} ${pct}%, var(--surface))`, color: intensidad > 0.6 ? "var(--ink)" : undefined }}
+      title={tono === "tarde" ? "Llegó tarde" : "Llegó temprano"}
+    >
+      {formatDiferencia(min)}
+    </span>
   );
 }

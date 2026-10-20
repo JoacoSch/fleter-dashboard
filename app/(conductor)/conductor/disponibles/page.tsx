@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { useSocket } from "@/hooks/useSocket";
 import { useAuth } from "@/hooks/useAuth";
 import TripCard, { type TripCardViaje } from "@/components/conductor/TripCard";
+import Aviso from "@/components/Aviso";
 
 const MOCK = process.env.NEXT_PUBLIC_MOCK === "true";
 
@@ -206,7 +207,7 @@ export default function ConductorPage() {
         )}
       </div>
 
-      {apiError && <div className="error-banner">No se pudieron cargar los viajes: {apiError}</div>}
+      {apiError && <Aviso>No se pudieron cargar los viajes: {apiError}</Aviso>}
 
       {errorAceptar && (
         <div className="error-banner error-banner--row">

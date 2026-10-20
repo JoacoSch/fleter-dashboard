@@ -8,9 +8,9 @@ import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
 import { ESTADO_LABEL } from "@/lib/estados";
 import { ESTADO_SERIE_LABEL, describirRecurrencia, fmtFechaCorta } from "@/lib/series";
-import { etiquetaCondicion } from "@/lib/vehiculos";
 import { fmtDiaLargo, fmtHora24 } from "@/lib/viajes";
 import type { SerieDetalle } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 /** Detalle de una serie con el estado actual de cada viaje que generó. */
 export default function SerieDetallePage() {
@@ -70,7 +70,7 @@ export default function SerieDetallePage() {
     </Link>
   );
 
-  if (error) return <div>{volver}<div className="error-banner">{error}</div></div>;
+  if (error) return <div>{volver}<Aviso>{error}</Aviso></div>;
   if (!serie) return <div>{volver}<div className="card skeleton" style={{ height: 280 }} /></div>;
 
   const paradas = [...(serie.paradas ?? [])].sort((a, b) => a.orden - b.orden);
@@ -94,9 +94,9 @@ export default function SerieDetallePage() {
       </div>
 
       {aviso && <p className="note mb-18">{aviso}</p>}
-      {accionError && <p className="error-text mb-18">{accionError}</p>}
+      {accionError && <Aviso>{accionError}</Aviso>}
       {serie.estado === "BORRADA" && (
-        <p className="note note--warn mb-18">La serie se borró al desvincular al chofer. Sus viajes pendientes se cancelaron.</p>
+        <Aviso tipo="warn">La serie se borró al desvincular al chofer. Sus viajes pendientes se cancelaron.</Aviso>
       )}
 
       <div className="vd__grid">
@@ -145,16 +145,6 @@ export default function SerieDetallePage() {
           <div className="card">
             <p className="card-title">Carga</p>
             <div className="kv-grid">
-              <div className="kv">
-                <span>Condiciones requeridas</span>
-                {serie.condiciones_requeridas?.length ? (
-                  <div className="cred-list">
-                    {serie.condiciones_requeridas.map((c) => <span key={c} className="cond">{etiquetaCondicion(c)}</span>)}
-                  </div>
-                ) : (
-                  <strong>Ninguna</strong>
-                )}
-              </div>
               <div className="kv">
                 <span>Indicaciones</span>
                 <strong className={serie.descripcion ? "kv__texto" : undefined}>{serie.descripcion || "—"}</strong>

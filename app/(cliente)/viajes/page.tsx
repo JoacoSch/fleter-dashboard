@@ -9,6 +9,7 @@ import { usePeriodo } from "@/hooks/usePeriodo";
 import PeriodoSelector from "@/components/PeriodoSelector";
 import { formatARS, fmtDate, fmtTime, formatDuracion } from "@/lib/utils";
 import { ESTADO_LABEL, esFinalizado } from "@/lib/estados";
+import Aviso from "@/components/Aviso";
 
 type SortKey = "fecha" | "precio_real" | "duracion_real";
 type FilterKey = "TODOS" | GrupoViajePyme;
@@ -181,10 +182,7 @@ export default function ViajesPage() {
       </div>
 
       {error && (
-        <div className="error-banner error-banner--row">
-          <span>{error}</span>
-          <button className="btn" onClick={() => { setLoading(true); setError(null); setIntento((n) => n + 1); }} type="button">Reintentar</button>
-        </div>
+        <Aviso accion={<button className="btn" onClick={() => { setLoading(true); setError(null); setIntento((n) => n + 1); }} type="button">Reintentar</button>}>{error}</Aviso>
       )}
 
       <div className="trips-table">

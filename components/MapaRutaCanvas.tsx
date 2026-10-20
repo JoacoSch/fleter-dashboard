@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Map, AdvancedMarker, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Map, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 
 export interface ParadaMapa {
   orden: number;
@@ -29,6 +30,64 @@ interface Props {
   seguirConductor?: boolean;
   /** Km del recorrido dibujado. `null` si solo hay línea recta (no es un recorrido real). */
   onDistancia?: (km: number | null) => void;
+  /** Texto cuando todavía no hay dos puntos para unir (p. ej. el formulario vacío). */
+  textoVacio?: string;
+}
+
+/**
+ * Estilo del mapa: sin íconos de lugares (comercios, transporte, parques con
+ * nombre…), calles en gris cálido y agua apagada, para que lo único que
+ * resalte sea el recorrido. Sólo se aplica sin `mapId`: con un Map ID, Google
+ * ignora `styles` y el estilo hay que hacerlo en la consola de Cloud.
+ */
+const ESTILO_MAPA: google.maps.MapTypeStyle[] = [
+  { featureType: "poi", stylers: [{ visibility: "off" }] },
+  { featureType: "poi.park", elementType: "geometry", stylers: [{ visibility: "on" }, { color: "#E6EBDD" }] },
+  { featureType: "transit", stylers: [{ visibility: "off" }] },
+  { featureType: "administrative.land_parcel", stylers: [{ visibility: "off" }] },
+  { featureType: "landscape", elementType: "geometry", stylers: [{ color: "#F4F1EA" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#FFFFFF" }] },
+  { featureType: "road", elementType: "labels.icon", stylers: [{ visibility: "off" }] },
+  { featureType: "road.arterial", elementType: "geometry", stylers: [{ color: "#FBFAF6" }] },
+  { featureType: "road.highway", elementType: "geometry.fill", stylers: [{ color: "#F1E6D6" }] },
+  { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#E4D5C0" }] },
+  { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: "#8A8273" }] },
+  { featureType: "road.local", elementType: "labels", stylers: [{ visibility: "simplified" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#D5E1E8" }] },
+  { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#8FA3AE" }] },
+  { featureType: "administrative", elementType: "labels.text.fill", stylers: [{ color: "#665F50" }] },
+];
+
+/**
+ * Marcador con HTML propio. Reemplaza a `AdvancedMarker`, que exige `mapId` (y
+ * con `mapId` no se pueden sacar los íconos de lugares por código). Se dibuja
+ * centrado en la posición.
+ */
+function HtmlMarker({ position, children }: { position: LatLng; children: ReactNode }) {
+  const map = useMap();
+  const [contenedor] = useState(() => {
+    const el = document.createElement("div");
+    el.style.position = "absolute";
+    el.style.transform = "translate(-50%, -50%)";
+    return el;
+  });
+
+  useEffect(() => {
+    if (!map) return;
+    const overlay = new google.maps.OverlayView();
+    overlay.onAdd = () => overlay.getPanes()?.overlayMouseTarget.appendChild(contenedor);
+    overlay.draw = () => {
+      const p = overlay.getProjection()?.fromLatLngToDivPixel(new google.maps.LatLng(position));
+      if (!p) return;
+      contenedor.style.left = `${p.x}px`;
+      contenedor.style.top = `${p.y}px`;
+    };
+    overlay.onRemove = () => contenedor.remove();
+    overlay.setMap(map);
+    return () => overlay.setMap(null);
+  }, [map, contenedor, position.lat, position.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return createPortal(children, contenedor);
 }
 
 function tieneCoords(p: ParadaMapa): p is ParadaMapa & { latitud: number; longitud: number } {
@@ -54,7 +113,8 @@ function RutaLayer({ paradas, ruta, onDistancia, onFuente, onPins }: {
   const mapsLib = useMapsLibrary("maps");
   const routesLib = useMapsLibrary("routes");
   const geometryLib = useMapsLibrary("geometry");
-  const polyRef = useRef<google.maps.Polyline | null>(null);
+  /** Dos líneas: un borde blanco ancho abajo y el naranja arriba, para que se lea sobre cualquier calle. */
+  const polyRef = useRef<google.maps.Polyline[]>([]);
 
   // Clave estable para no rehacer Directions en cada render del padre.
   const clave = useMemo(
@@ -69,20 +129,24 @@ function RutaLayer({ paradas, ruta, onDistancia, onFuente, onPins }: {
 
     function dibujar(path: LatLng[], fuente: FuenteRuta, km: number | null) {
       if (cancelado) return;
-      polyRef.current?.setMap(null);
-      polyRef.current = new mapsLib!.Polyline({
-        path,
-        strokeColor: "#E85D2A",
-        strokeWeight: fuente === "recta" ? 2 : 4,
-        strokeOpacity: fuente === "recta" ? 0.6 : 0.9,
-        icons: fuente === "recta"
-          ? [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 1, scale: 3 }, offset: "0", repeat: "14px" }]
-          : undefined,
-        map,
-      });
+      polyRef.current.forEach((p) => p.setMap(null));
+      polyRef.current =
+        fuente === "recta"
+          ? [
+              new mapsLib!.Polyline({
+                path,
+                strokeOpacity: 0,
+                icons: [{ icon: { path: "M 0,-1 0,1", strokeColor: "#E85D2A", strokeOpacity: 0.8, strokeWeight: 3, scale: 3 }, offset: "0", repeat: "14px" }],
+                map,
+              }),
+            ]
+          : [
+              new mapsLib!.Polyline({ path, strokeColor: "#FFFFFF", strokeWeight: 9, strokeOpacity: 0.95, zIndex: 1, map }),
+              new mapsLib!.Polyline({ path, strokeColor: "#E85D2A", strokeWeight: 5, strokeOpacity: 1, zIndex: 2, map }),
+            ];
       const bounds = new google.maps.LatLngBounds();
       path.forEach((pt) => bounds.extend(pt));
-      map!.fitBounds(bounds, 48);
+      map!.fitBounds(bounds, 56);
       onFuente(fuente);
       onDistancia?.(km);
     }
@@ -133,13 +197,20 @@ function RutaLayer({ paradas, ruta, onDistancia, onFuente, onPins }: {
     } else if (ordenadas.length >= 2) {
       recta();
     } else {
+      // Un solo punto (el formulario a medio cargar): se centra ahí.
+      const unico = ordenadas.find(tieneCoords);
+      if (unico) {
+        map.panTo({ lat: unico.latitud, lng: unico.longitud });
+        map.setZoom(14);
+      }
       onFuente("sin-datos");
+      onDistancia?.(null);
     }
 
     return () => {
       cancelado = true;
-      polyRef.current?.setMap(null);
-      polyRef.current = null;
+      polyRef.current.forEach((p) => p.setMap(null));
+      polyRef.current = [];
     };
     // `clave` resume paradas y ruta; los callbacks del padre no deben redisparar Directions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,7 +227,7 @@ function SeguirConductor({ pos }: { pos: PosicionMapa | null | undefined }) {
   return null;
 }
 
-export default function MapaRutaCanvas({ paradas, ruta, ultimaPos, seguirConductor = false, onDistancia }: Props) {
+export default function MapaRutaCanvas({ paradas, ruta, ultimaPos, seguirConductor = false, onDistancia, textoVacio }: Props) {
   const [fuente, setFuente] = useState<FuenteRuta | null>(null);
   const [pins, setPins] = useState<{ orden: number; pos: LatLng }[]>([]);
 
@@ -170,7 +241,8 @@ export default function MapaRutaCanvas({ paradas, ruta, ultimaPos, seguirConduct
       <Map
         defaultCenter={centro}
         defaultZoom={12}
-        mapId={process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID"}
+        styles={ESTILO_MAPA}
+        clickableIcons={false}
         disableDefaultUI
         zoomControl
         gestureHandling="cooperative"
@@ -181,17 +253,17 @@ export default function MapaRutaCanvas({ paradas, ruta, ultimaPos, seguirConduct
           const done = estadoPorOrden.get(orden) === "ENTREGADO";
           const esFin = orden === ultimoOrden;
           return (
-            <AdvancedMarker key={`${orden}-${pos.lat}`} position={pos}>
+            <HtmlMarker key={`${orden}-${pos.lat}-${pos.lng}`} position={pos}>
               <div className={`mapa-pin mapa-pin--${done ? "done" : esFin ? "fin" : "pending"}`}>
                 {done ? "✓" : orden}
               </div>
-            </AdvancedMarker>
+            </HtmlMarker>
           );
         })}
         {ultimaPos && (
-          <AdvancedMarker position={ultimaPos}>
+          <HtmlMarker position={ultimaPos}>
             <div className="mapa-pin mapa-pin--conductor" />
-          </AdvancedMarker>
+          </HtmlMarker>
         )}
         {seguirConductor && <SeguirConductor pos={ultimaPos} />}
       </Map>
@@ -199,7 +271,7 @@ export default function MapaRutaCanvas({ paradas, ruta, ultimaPos, seguirConduct
         <span className="mapa-ruta__aviso">Recorrido aproximado: no se pudo calcular la ruta por calles</span>
       )}
       {fuente === "sin-datos" && (
-        <span className="mapa-ruta__aviso">Este viaje no tiene ubicaciones para dibujar</span>
+        <span className="mapa-ruta__aviso">{textoVacio ?? "Este viaje no tiene ubicaciones para dibujar"}</span>
       )}
     </div>
   );

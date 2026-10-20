@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { calcularResumen, type ViajeResumenInput, type Vista } from "@/lib/analytics-cliente";
-import { viajesDeMiPyme } from "@/lib/server-pyme";
+import { orgParam, viajesDeMiPyme } from "@/lib/server-pyme";
 import { mockHistorialCliente } from "@/lib/mock-historial-cliente";
 
 /**
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
   let viajes: ViajeResumenInput[];
   try {
     // Sin filtros: el período anterior y la serie necesitan más que el rango pedido.
-    viajes = await viajesDeMiPyme<ViajeResumenInput>(token);
+    viajes = await viajesDeMiPyme<ViajeResumenInput>(token, undefined, orgParam(searchParams));
   } catch {
     return Response.json({ error: "Error al obtener viajes" }, { status: 502 });
   }

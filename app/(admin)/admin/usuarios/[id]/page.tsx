@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { fmtDate } from "@/lib/utils";
+import { fmtDate, formatARS } from "@/lib/utils";
 import type { AdminUsuarioDetalle } from "@/lib/types-admin";
 
 export default function AdminUsuarioDetallePage() {
@@ -81,14 +81,13 @@ export default function AdminUsuarioDetallePage() {
           <p className="metric__label">Vehículos</p>
           <div className="admin-table">
             <div className="admin-table__row admin-table__row--head admin-table__row--veh">
-              <span>Patente</span><span>Marca / Modelo</span><span>Tipo</span><span>Condiciones</span>
+              <span>Patente</span><span>Marca / Modelo</span><span>Tipo</span>
             </div>
             {u.conductor.vehiculos.map((v) => (
               <div key={v.id_vehiculo} className="admin-table__row admin-table__row--veh">
                 <span className="admin-table__strong">{v.patente}</span>
                 <span className="admin-table__muted">{v.marca} {v.modelo}</span>
                 <span className="admin-table__muted">{v.tipo_vehiculo}</span>
-                <span className="admin-table__muted">{v.condiciones.map((c) => c.condicion).join(", ") || "—"}</span>
               </div>
             ))}
           </div>
@@ -110,7 +109,7 @@ export default function AdminUsuarioDetallePage() {
                 <Link key={v.id_viaje} href={`/admin/viajes/${v.id_viaje}`} className="admin-table__row admin-table__row--viaje admin-table__row--link">
                   <span className="admin-table__strong">#{v.id_viaje}</span>
                   <span><span className={`status ${v.estado}`}>{v.estado.replace(/_/g, " ")}</span></span>
-                  <span className="admin-table__muted">{v.precio_real != null ? `$${v.precio_real.toLocaleString("es-AR")}` : "—"}</span>
+                  <span className="admin-table__muted">{v.precio_real != null ? formatARS(v.precio_real) : "—"}</span>
                   <span className="admin-table__muted">{fmtDate(v.creado_en)}</span>
                 </Link>
               ))}

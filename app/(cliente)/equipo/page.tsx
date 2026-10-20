@@ -15,6 +15,7 @@ import type {
   Organizacion,
   TipoInvitacion,
 } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 const msg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
@@ -164,7 +165,7 @@ export default function EquipoPage() {
         </div>
       </div>
 
-      {error && <div className="error-banner mb-18">{error}</div>}
+      {error && <Aviso>{error}</Aviso>}
       {aviso && <p className="note mb-18">{aviso}</p>}
 
       <div className="perfil-stack">
@@ -216,9 +217,9 @@ export default function EquipoPage() {
               </div>
             )}
             {org.estado === "SUSPENDIDA" && (
-              <p className="note note--warn" style={{ marginTop: 16 }}>
+              <Aviso tipo="warn">
                 La PyME está suspendida: no se pueden crear ni editar viajes.
-              </p>
+              </Aviso>
             )}
           </div>
         )}

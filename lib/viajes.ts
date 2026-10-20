@@ -68,6 +68,22 @@ export function formatDiferencia(min: number | null | undefined): string {
   return min > 0 ? `+${min} min` : `−${Math.abs(min)} min`;
 }
 
+/** A partir de cuántos minutos de desvío el color llega a su máximo. */
+export const DIFERENCIA_TOPE_MIN = 30;
+
+/**
+ * Cómo pintar una `diferencia_min`: rojo si llegó tarde, amarillo si llegó
+ * temprano, y más intenso cuanto mayor el desvío (`intensidad` de 0 a 1, tope
+ * en `DIFERENCIA_TOPE_MIN`). A horario o sin dato, sin color.
+ */
+export function tonoDiferencia(min: number | null | undefined): { tono: "tarde" | "temprano" | null; intensidad: number } {
+  if (min == null || min === 0) return { tono: null, intensidad: 0 };
+  return {
+    tono: min > 0 ? "tarde" : "temprano",
+    intensidad: Math.min(1, Math.abs(min) / DIFERENCIA_TOPE_MIN),
+  };
+}
+
 /** Minutos enteros del backend (`*_min`) a texto; `null` = sin dato. */
 export function formatMin(min: number | null | undefined): string {
   return min == null ? "—" : `${min} min`;

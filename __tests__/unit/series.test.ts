@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { describirRecurrencia, fmtFechaCorta, hoyAR, sumarDias } from "@/lib/series";
-import { formatDiferencia, formatHoras } from "@/lib/viajes";
+import { formatDiferencia, formatHoras, tonoDiferencia } from "@/lib/viajes";
 import { paradasAEnvio, validarParadas } from "@/components/ParadasEditor";
 
 describe("describirRecurrencia", () => {
@@ -59,5 +59,18 @@ describe("paradas del formulario (Paso 4)", () => {
   it("una dirección sin coordenadas no pasa, un lugar sí", () => {
     expect(validarParadas([{ id: 1, direccion: "Algo", lat: null, lng: null }, coords(2)])).toMatch(/sugerencias/);
     expect(validarParadas([{ id: 1, direccion: "", lat: null, lng: null, id_lugar: 40 }, coords(2)])).toBeNull();
+  });
+});
+
+describe("tonoDiferencia", () => {
+  it("tarde en rojo, temprano en amarillo, a horario sin color", () => {
+    expect(tonoDiferencia(10).tono).toBe("tarde");
+    expect(tonoDiferencia(-10).tono).toBe("temprano");
+    expect(tonoDiferencia(0)).toEqual({ tono: null, intensidad: 0 });
+    expect(tonoDiferencia(null)).toEqual({ tono: null, intensidad: 0 });
+  });
+  it("la intensidad crece con el desvío y topea en 30 min", () => {
+    expect(tonoDiferencia(15).intensidad).toBeCloseTo(0.5);
+    expect(tonoDiferencia(-90).intensidad).toBe(1);
   });
 });

@@ -7,6 +7,7 @@ import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
 import { fmtDate } from "@/lib/utils";
 import type { Chofer } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 export default function ChoferesPage() {
   const { id, loading: cargandoPerfil } = useOrganizacion();
@@ -65,7 +66,7 @@ export default function ChoferesPage() {
         <Link href="/equipo" className="btn btn--primary">Invitar un chofer</Link>
       </div>
 
-      {error && <div className="error-banner mb-18">{error}</div>}
+      {error && <Aviso>{error}</Aviso>}
       {aviso && <p className="note mb-18">{aviso}</p>}
 
       {(cargandoPerfil || (!choferes && !error)) && (
@@ -106,11 +107,10 @@ export default function ChoferesPage() {
             ) : (
               <div className="admin-table" style={{ marginTop: 12 }}>
                 {c.vehiculos.map((v) => (
-                  <div key={v.id_vehiculo} className="admin-table__row" style={{ gridTemplateColumns: "0.8fr 1.6fr 1fr 1.4fr" }}>
+                  <div key={v.id_vehiculo} className="admin-table__row" style={{ gridTemplateColumns: "0.8fr 1.6fr 1fr" }}>
                     <span className="admin-table__strong">{v.patente}</span>
                     <span>{v.marca} {v.modelo} {v.anio}</span>
                     <span className="admin-table__muted">{v.tipo_vehiculo}</span>
-                    <span className="admin-table__muted">{v.condiciones.length ? v.condiciones.join(", ") : "Sin condiciones"}</span>
                   </div>
                 ))}
               </div>

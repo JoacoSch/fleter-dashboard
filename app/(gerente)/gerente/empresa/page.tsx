@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import type { EmpresaDetalle } from "@/lib/types-empresa";
+import Aviso from "@/components/Aviso";
 
 function soloDigitos(valor: string): string {
   return valor.replace(/\D/g, "");
@@ -124,8 +125,8 @@ export default function EmpresaPage() {
         </div>
       </div>
 
-      {errorEmpresas && <div className="error-banner">{errorEmpresas}</div>}
-      {errorDetalle && <div className="error-banner">{errorDetalle}</div>}
+      {errorEmpresas && <Aviso>{errorEmpresas}</Aviso>}
+      {errorDetalle && <Aviso>{errorDetalle}</Aviso>}
 
       {loading && (
         <div className="stack stack--lg">
@@ -254,7 +255,7 @@ export default function EmpresaPage() {
                   funcionar de inmediato. Los conductores que todavía no se afiliaron van a necesitar el
                   código nuevo.
                 </p>
-                {errorRegenerar && <p className="error-text">{errorRegenerar}</p>}
+                {errorRegenerar && <Aviso>{errorRegenerar}</Aviso>}
                 <div className="cluster">
                   <button
                     type="button"
@@ -349,7 +350,7 @@ function FormularioCrearEmpresa({
           placeholder="20123456789"
         />
       </div>
-      {error && <p className="auth-error">{error}</p>}
+      {error && <Aviso>{error}</Aviso>}
       <div>
         <button type="submit" className="btn btn--primary" disabled={creando}>
           {creando ? "Creando..." : "Crear empresa"}

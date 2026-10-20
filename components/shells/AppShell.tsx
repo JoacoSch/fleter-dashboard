@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { PanelLeftClose } from "lucide-react";
 
 /**
  * Contenedor común de los cuatro paneles (cliente, conductor, gerente, admin).
@@ -16,8 +17,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
  *
  * Por debajo de `--bp-riel` (900 px) la sidebar pasa a riel de íconos y el ancho
  * manual se ignora: lo fija el CSS, no este componente.
+ *
+ * La sidebar también se pliega a mano (botón del borde): queda el mismo riel de
+ * íconos que en tablet. Igual que el ancho, es una clase en el DOM y no estado
+ * de React, por el mismo motivo.
  */
 const CLAVE = "fleter_sidebar_w";
+const CLAVE_PLEGADA = "fleter_sidebar_plegada";
 const MIN = 200;
 const MAX = 400;
 export const SIDEBAR_DEFAULT = 248;
@@ -65,7 +71,21 @@ export default function AppShell({ children }: { children: ReactNode }) {
       guardado = null;
     }
     if (guardado !== null) aplicar(guardado, false);
+    try {
+      if (localStorage.getItem(CLAVE_PLEGADA) === "1") ref.current?.classList.add("app--plegada");
+    } catch {
+      // Sin storage arranca desplegada.
+    }
   }, [aplicar]);
+
+  const plegar = useCallback(() => {
+    const plegada = ref.current?.classList.toggle("app--plegada") ?? false;
+    try {
+      localStorage.setItem(CLAVE_PLEGADA, plegada ? "1" : "0");
+    } catch {
+      // Vale para esta sesión.
+    }
+  }, []);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     // Debajo del breakpoint manda el riel: arrastrar no tiene sentido.
@@ -138,6 +158,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
         onDoubleClick={() => aplicar(SIDEBAR_DEFAULT, true)}
         onKeyDown={onKeyDown}
       />
+      <button
+        type="button"
+        className="sidebar-toggle"
+        aria-label="Plegar o desplegar la barra lateral"
+        title="Plegar / desplegar"
+        onClick={plegar}
+      >
+        <PanelLeftClose size={15} />
+      </button>
     </div>
   );
 }

@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Car, Truck, ImagePlus } from "lucide-react";
 import { api } from "@/lib/api";
-import { TIPOS_VEHICULO, CONDICIONES_CARGA, ANIO_VEHICULO_MIN } from "@/lib/vehiculos";
+import { TIPOS_VEHICULO, ANIO_VEHICULO_MIN } from "@/lib/vehiculos";
+import Aviso from "@/components/Aviso";
 
 export interface Vehiculo {
   id_vehiculo: number;
@@ -51,7 +52,6 @@ export default function VehiculoForm({
   textoGuardar?: string;
 }) {
   const [form, setForm] = useState(VACIO);
-  const [condiciones, setCondiciones] = useState<string[]>([]);
   const [foto, setFoto] = useState<{ nombre: string; url: string } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -61,10 +61,6 @@ export default function VehiculoForm({
 
   function set(field: keyof typeof form) {
     return (e: React.ChangeEvent<HTMLInputElement>) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
-  }
-
-  function toggleCondicion(val: string) {
-    setCondiciones((prev) => (prev.includes(val) ? prev.filter((c) => c !== val) : [...prev, val]));
   }
 
   function elegirFoto(e: React.ChangeEvent<HTMLInputElement>) {
@@ -86,11 +82,9 @@ export default function VehiculoForm({
         ...form,
         patente: form.patente.toUpperCase().replace(/\s+/g, ""),
         anio: parseInt(form.anio, 10),
-        condiciones,
       });
       onGuardado(nuevo, foto != null);
       setForm(VACIO);
-      setCondiciones([]);
       setFoto(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al registrar el vehículo");
@@ -148,26 +142,6 @@ export default function VehiculoForm({
       </section>
 
       <section className="form-section">
-        <p className="form-section__title">Qué carga puede llevar <span className="opt">(opcional)</span></p>
-        <div className="cluster">
-          {CONDICIONES_CARGA.map((c) => (
-            <button
-              key={c.value}
-              type="button"
-              aria-pressed={condiciones.includes(c.value)}
-              className={`chip${condiciones.includes(c.value) ? " is-active" : ""}`}
-              onClick={() => toggleCondicion(c.value)}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-        <p className="field__hint">
-          Sólo te llegan viajes cuyas condiciones cumple tu vehículo. Si no marcás ninguna, ves los viajes sin requisitos.
-        </p>
-      </section>
-
-      <section className="form-section">
         <p className="form-section__title">
           Foto del vehículo <span className="badge-proximo">Próximamente</span>
         </p>
@@ -186,7 +160,7 @@ export default function VehiculoForm({
         </label>
       </section>
 
-      {error && <p className="auth-error">{error}</p>}
+      {error && <Aviso>{error}</Aviso>}
 
       <div className="form-actions form-actions--end">
         {onCancelar && <button type="button" className="btn btn--ghost" onClick={onCancelar}>Cancelar</button>}

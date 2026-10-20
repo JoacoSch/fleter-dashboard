@@ -7,6 +7,7 @@ import { formatARS, fmtDateTime } from "@/lib/utils";
 import { useSocket } from "@/hooks/useSocket";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import { CONDICION_LABEL, type ViajeDisponibleGerente } from "@/lib/types-empresa";
+import Aviso from "@/components/Aviso";
 
 const MOCK = process.env.NEXT_PUBLIC_MOCK === "true";
 
@@ -199,7 +200,7 @@ export default function GerenteDisponiblesPage() {
       </div>
 
       {apiError && (
-        <div className="error-banner">Error al cargar viajes: {apiError}</div>
+        <Aviso>Error al cargar viajes: {apiError}</Aviso>
       )}
 
       {!empresaActiva && !loading && (

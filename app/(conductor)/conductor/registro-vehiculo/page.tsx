@@ -18,7 +18,7 @@ export default function RegistroVehiculoPage() {
       <div className="section-header">
         <div>
           <h2>Registrar vehículo</h2>
-          <p>Con un vehículo podés confirmar los viajes que te asignan las PyMEs. Cargá las condiciones que cumple (frágil, refrigerado…) para que te asignen los que corresponden.</p>
+          <p>Con un vehículo podés confirmar los viajes que te asignan las PyMEs.</p>
         </div>
       </div>
 

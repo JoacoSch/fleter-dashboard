@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { apiPyme } from "@/lib/api-pyme";
 import { mensajeCanje } from "@/lib/canje";
 import { codigoCompleto, formatCodigoInvitacion } from "@/lib/pyme";
+import Aviso from "@/components/Aviso";
 
 /** El chofer se vincula a una PyME con el código que le pasó un miembro. */
 export default function CanjearCodigo({ onListo }: { onListo: (pyme: string) => void | Promise<void> }) {
@@ -41,8 +42,8 @@ export default function CanjearCodigo({ onListo }: { onListo: (pyme: string) => 
           onChange={(e) => setCodigo(formatCodigoInvitacion(e.target.value))}
         />
       </div>
-      {error && <p className="auth-error">{error}</p>}
-      <button type="submit" className="btn btn--primary" disabled={loading || !codigoCompleto(codigo)}>
+      {error && <Aviso className="mt-16">{error}</Aviso>}
+      <button type="submit" className="btn btn--primary mt-16" disabled={loading || !codigoCompleto(codigo)}>
         {loading ? "Verificando..." : "Vincularme"}
       </button>
     </form>

@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { homeForRole } from "@/lib/roles";
 import AuthShell from "@/components/AuthShell";
+import Aviso from "@/components/Aviso";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function LoginPage() {
   const { login, loginWithGoogle } = useAuth();
@@ -78,9 +80,8 @@ export default function LoginPage() {
             <label htmlFor="password">Contraseña</label>
             <Link href="/recuperar" className="auth-link">¿La olvidaste?</Link>
           </div>
-          <input
+          <PasswordInput
             id="password"
-            type="password"
             placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -89,7 +90,7 @@ export default function LoginPage() {
           />
         </div>
 
-        {error && <p className="auth-error">{error}</p>}
+        {error && <Aviso>{error}</Aviso>}
 
         <button type="submit" className="btn btn--primary btn--full" disabled={loading}>
           {loading ? "Ingresando..." : "Ingresar"}

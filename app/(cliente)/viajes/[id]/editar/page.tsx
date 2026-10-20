@@ -9,6 +9,7 @@ import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
 import type { Lugar, ViajePyme } from "@/lib/types-pyme";
 import type { ParadaForm } from "@/components/ParadasEditor";
+import Aviso from "@/components/Aviso";
 
 const esCarrera = (e: unknown) => (e as { status?: number })?.status === 409;
 
@@ -37,7 +38,6 @@ export default function EditarViajePage() {
       await apiPyme.editarViaje(orgId, idViaje, {
         fecha_programada: v.fecha_programada,
         paradas: v.paradas,
-        condiciones_requeridas: v.condiciones_requeridas,
         descripcion: v.descripcion || null,
       });
     } catch (e) {
@@ -55,14 +55,14 @@ export default function EditarViajePage() {
     </Link>
   );
 
-  if (error) return <div>{volver}<div className="error-banner">{error}</div></div>;
+  if (error) return <div>{volver}<Aviso>{error}</Aviso></div>;
   if (!viaje || !lugares) return <div>{volver}<div className="card skeleton" style={{ maxWidth: 560, height: 320 }} /></div>;
 
   if (viaje.estado !== "ASIGNADO" && viaje.estado !== "CONFIRMADO") {
     return (
       <div>
         {volver}
-        <div className="error-banner">Este viaje ya no se puede editar: está {viaje.estado.toLowerCase()}.</div>
+        <Aviso>Este viaje ya no se puede editar: está {viaje.estado.toLowerCase()}.</Aviso>
       </div>
     );
   }
@@ -80,7 +80,6 @@ export default function EditarViajePage() {
           ? { ...base, id_lugar: l.id_lugar, nombreLugar: l.nombre }
           : base;
       }),
-    condiciones: viaje.condiciones_requeridas,
     descripcion: viaje.descripcion ?? "",
   };
 
@@ -92,9 +91,9 @@ export default function EditarViajePage() {
         <p>Para cambiar de chofer usá «Reasignar» en el detalle del viaje.</p>
       </div>
       {viaje.estado === "CONFIRMADO" && (
-        <p className="note note--warn mb-18" style={{ maxWidth: 560 }}>
+        <Aviso tipo="warn">
           El chofer ya lo confirmó. Si guardás cambios, el viaje vuelve a «Asignado» y tiene que confirmarlo de nuevo.
-        </p>
+        </Aviso>
       )}
       <ViajeForm inicial={inicial} lugares={lugares} submitLabel="Guardar cambios" enviandoLabel="Guardando..." onSubmit={guardar} />
     </div>

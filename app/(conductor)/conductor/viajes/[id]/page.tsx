@@ -9,10 +9,12 @@ import { apiPyme } from "@/lib/api-pyme";
 import type { ViajePyme } from "@/lib/types-pyme";
 import { ESTADO_LABEL, ESTADO_LABEL_ACTIVO } from "@/lib/estados";
 import { ordenarParadas, separarDireccion, formatKm, fmtDiaLargo, fmtHora24, formatHoras, PUNTUALIDAD_LABEL } from "@/lib/viajes";
-import { etiquetaTipoVehiculo, etiquetaCondicion } from "@/lib/vehiculos";
-import { formatARS, formatDuracion, fmtDate, fmtTime } from "@/lib/utils";
+import { etiquetaTipoVehiculo } from "@/lib/vehiculos";
+import { formatARS, formatDuracion, fmtDate, fmtTime, fmtPrecio } from "@/lib/utils";
 import MapaRuta from "@/components/MapaRuta";
+import Select from "@/components/Select";
 import { TARIFA_NOTA } from "@/components/conductor/TripCard";
+import Aviso from "@/components/Aviso";
 
 /** Vehículos propios del chofer (`GET /api/conductores/mis-vehiculos`). */
 interface MiVehiculo {
@@ -21,7 +23,6 @@ interface MiVehiculo {
   marca: string;
   modelo: string;
   tipo_vehiculo: string;
-  condiciones: { condicion: string }[];
 }
 
 const ORIGEN_LABEL: Record<string, string> = { CLIENTE: "La PyME", CONDUCTOR: "Vos", ADMIN: "Fleter", SISTEMA: "Automático" };
@@ -58,7 +59,11 @@ export default function ViajeConductorPage() {
     if (!porConfirmar) return;
     api
       .get<MiVehiculo[]>("/api/conductores/mis-vehiculos")
-      .then(setVehiculos)
+      .then((vs) => {
+        setVehiculos(vs);
+        // Con un solo vehículo no hay nada que elegir: queda elegido.
+        if (vs.length === 1) setIdVehiculo(vs[0].id_vehiculo);
+      })
       .catch(() => setVehiculos([]));
   }, [porConfirmar]);
 
@@ -95,7 +100,7 @@ export default function ViajeConductorPage() {
     </Link>
   );
 
-  if (error) return <div>{volver}<div className="error-banner">{error}</div></div>;
+  if (error) return <div>{volver}<Aviso>{error}</Aviso></div>;
   if (!viaje) {
     return (
       <div>
@@ -114,11 +119,6 @@ export default function ViajeConductorPage() {
   const entregadas = paradas.filter((p) => p.estado === "ENTREGADO").length;
   const cancelable = viaje.estado === "ASIGNADO" || viaje.estado === "CONFIRMADO";
   const precio = viaje.precio_real ?? viaje.precio_estimado;
-  const vehiculoElegido = vehiculos.find((v) => v.id_vehiculo === idVehiculo);
-  // Pista, no regla: la validación real la hace el backend al confirmar.
-  const faltan = vehiculoElegido
-    ? viaje.condiciones_requeridas.filter((c) => !vehiculoElegido.condiciones.some((x) => x.condicion === c))
-    : [];
 
   return (
     <div>
@@ -158,7 +158,7 @@ export default function ViajeConductorPage() {
             {precio != null && (
               <div className="vd__price-block">
                 <p className="vd__price-label">{viaje.precio_real != null ? "Precio final" : "Tarifa del viaje"}</p>
-                <p className="vd__price"><sup>$</sup>{precio.toLocaleString("es-AR")}</p>
+                <p className="vd__price"><sup>$</sup>{fmtPrecio(precio)}</p>
                 <p className="vd__price-hint">{viaje.precio_real != null ? "Antes de la comisión de Fleter" : TARIFA_NOTA}</p>
               </div>
             )}
@@ -166,17 +166,15 @@ export default function ViajeConductorPage() {
             {viaje.estado === "ASIGNADO" && (
               <div className="stack stack--tight">
                 <label className="metric__label" htmlFor="vehiculo">¿Con qué vehículo lo hacés?</label>
-                <select id="vehiculo" className="input" value={idVehiculo} onChange={(e) => setIdVehiculo(e.target.value === "" ? "" : Number(e.target.value))}>
-                  <option value="">Elegí un vehículo…</option>
-                  {vehiculos.map((v) => (
-                    <option key={v.id_vehiculo} value={v.id_vehiculo}>{v.patente} · {v.marca} {v.modelo}</option>
-                  ))}
-                </select>
+                <Select
+                  id="vehiculo"
+                  value={idVehiculo}
+                  onChange={setIdVehiculo}
+                  placeholder="Elegí un vehículo…"
+                  opciones={vehiculos.map((v) => ({ value: v.id_vehiculo, label: `${v.marca} ${v.modelo}`, detalle: v.patente }))}
+                />
                 {vehiculos.length === 0 && (
-                  <p className="note note--warn">Para confirmar necesitás un vehículo. <Link href="/conductor/registro-vehiculo" className="auth-link">Cargá uno</Link>.</p>
-                )}
-                {faltan.length > 0 && (
-                  <p className="note note--warn">Este vehículo no cumple: {faltan.map(etiquetaCondicion).join(", ")}.</p>
+                  <Aviso tipo="warn">Para confirmar necesitás un vehículo. <Link href="/conductor/registro-vehiculo" className="auth-link">Cargá uno</Link>.</Aviso>
                 )}
                 <div className="cluster">
                   <button
@@ -227,16 +225,16 @@ export default function ViajeConductorPage() {
             )}
 
             {viaje.estado === "CANCELADO" && viaje.causa_cancelacion && (
-              <p className="note note--warn">
+              <Aviso tipo="warn">
                 {CAUSA_LABEL[viaje.causa_cancelacion]}
                 {viaje.motivo_cancelacion ? ` · ${viaje.motivo_cancelacion}` : ""}
-              </p>
+              </Aviso>
             )}
             {viaje.estado === "VENCIDO" && (
-              <p className="note note--warn">Se cerró la ventana de inicio sin que el viaje arrancara.</p>
+              <Aviso tipo="warn">Se cerró la ventana de inicio sin que el viaje arrancara.</Aviso>
             )}
             {aviso && <p className="note">{aviso}</p>}
-            {accionError && <p className="error-text">{accionError}</p>}
+            {accionError && <Aviso>{accionError}</Aviso>}
           </div>
         </div>
 
@@ -304,14 +302,6 @@ export default function ViajeConductorPage() {
             <div className="card">
               <p className="card-title">Carga</p>
               <div className="kv-grid">
-                <div className="kv">
-                  <span>Condiciones</span>
-                  {viaje.condiciones_requeridas.length > 0 ? (
-                    <div className="cred-list">
-                      {viaje.condiciones_requeridas.map((c) => <span key={c} className="cond">{etiquetaCondicion(c)}</span>)}
-                    </div>
-                  ) : <strong>Ninguna especial</strong>}
-                </div>
                 <div className="kv">
                   <span>Indicaciones de la PyME</span>
                   <strong className="kv__texto">{viaje.descripcion || "—"}</strong>

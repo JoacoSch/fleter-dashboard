@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePeriodo } from "@/hooks/usePeriodo";
 import PeriodoSelector, { etiquetaPeriodo } from "@/components/PeriodoSelector";
-import { formatARS, formatDuracion } from "@/lib/utils";
+import { formatARS, formatDuracion, fmtPrecio } from "@/lib/utils";
 import { separarDireccion } from "@/lib/viajes";
 import type { ResumenCliente, Extremo } from "@/lib/analytics-cliente";
+import Aviso from "@/components/Aviso";
+import { useOrganizacion } from "@/hooks/useOrganizacion";
 
 function SkeletonCard({ span = 3, alto = false }: { span?: number; alto?: boolean }) {
   return (
@@ -37,7 +39,7 @@ function Variacion({ pct, vista }: { pct: number | null; vista: string }) {
 
 function Pesos({ n }: { n: number | null }) {
   if (n == null) return <span className="muted">—</span>;
-  return <><sup>$</sup>{n.toLocaleString("es-AR")}</>;
+  return <><sup>$</sup>{fmtPrecio(n)}</>;
 }
 
 function ExtremoCard({ titulo, e }: { titulo: string; e: Extremo | null }) {
@@ -64,6 +66,7 @@ function ExtremoCard({ titulo, e }: { titulo: string; e: Extremo | null }) {
 
 export default function DashboardPage() {
   const { periodo, queryParams } = usePeriodo();
+  const { id: orgId } = useOrganizacion();
   const [resumen, setResumen] = useState<ResumenCliente | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -86,12 +89,13 @@ export default function DashboardPage() {
     }
     params.set("vista", periodo.mode);
     params.set("tz", String(new Date().getTimezoneOffset()));
+    if (orgId != null) params.set("org", String(orgId));
     fetch(`/api/analytics/cliente/resumen?${params}`)
       .then((r) => { if (!r.ok) throw new Error(`Error ${r.status}`); return r.json() as Promise<ResumenCliente>; })
       .then(setResumen)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Error"))
       .finally(() => setLoading(false));
-  }, [queryParams, periodo.mode]);
+  }, [queryParams, periodo.mode, orgId]);
 
   const r = resumen;
   const maxViajes = r ? Math.max(1, ...r.serie.map((b) => b.solicitados)) : 1;
@@ -109,7 +113,7 @@ export default function DashboardPage() {
         <PeriodoSelector conTodo />
       </div>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && <Aviso>{error}</Aviso>}
 
       {/* Fila 1 — lo que más se mira: cuánto, cuántos, a qué precio, con qué servicio */}
       <div className="grid-12 grid-row">

@@ -10,6 +10,7 @@ import { apiPyme } from "@/lib/api-pyme";
 import { formatARS } from "@/lib/utils";
 import { formatHoras } from "@/lib/viajes";
 import type { Chofer, Lugar, ViajePyme } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 const ZONA_LABEL: Record<string, string> = {
   CABA: "CABA",
@@ -42,7 +43,6 @@ export default function PedirViajePage() {
         id_conductor: v.id_conductor,
         fecha_programada: v.fecha_programada,
         paradas: v.paradas,
-        condiciones_requeridas: v.condiciones_requeridas,
         ...(v.descripcion ? { descripcion: v.descripcion } : {}),
       })
     );
@@ -112,7 +112,7 @@ export default function PedirViajePage() {
         </p>
       </div>
 
-      {errorCarga && <div className="error-banner mb-18">{errorCarga}</div>}
+      {errorCarga && <Aviso>{errorCarga}</Aviso>}
 
       {(cargandoPerfil || (!choferes && !errorCarga)) && <div className="card skeleton" style={{ maxWidth: 560, height: 320 }} />}
 

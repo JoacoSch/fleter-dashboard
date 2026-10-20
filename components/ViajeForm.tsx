@@ -8,16 +8,17 @@ import ParadasEditor, {
   validarParadas,
   type ParadaForm,
 } from "@/components/ParadasEditor";
+import MapaParadas from "@/components/MapaParadas";
+import Select from "@/components/Select";
+import Aviso from "@/components/Aviso";
+import { FechaPicker, hoyISO } from "@/components/SelectorFecha";
 import type { Chofer, Lugar, ParadaNueva } from "@/lib/types-pyme";
-
-type Condicion = "FRAGIL" | "REFRIGERADO" | "CARGA_PESADA" | "PELIGROSO" | "VOLUMINOSO";
 
 export interface ViajeFormValores {
   id_conductor?: number;
-  /** Hora local, formato del `<input type="datetime-local">`. */
+  /** Hora local, formato `YYYY-MM-DDTHH:MM`. */
   fecha: string;
   paradas: ParadaForm[];
-  condiciones: string[];
   descripcion: string;
 }
 
@@ -25,17 +26,8 @@ export interface ViajeFormEnvio {
   id_conductor?: number;
   fecha_programada: string;
   paradas: ParadaNueva[];
-  condiciones_requeridas: string[];
   descripcion: string;
 }
-
-const CONDICIONES: { value: Condicion; label: string }[] = [
-  { value: "FRAGIL", label: "Frágil" },
-  { value: "REFRIGERADO", label: "Refrigerado" },
-  { value: "CARGA_PESADA", label: "Carga pesada" },
-  { value: "PELIGROSO", label: "Peligroso" },
-  { value: "VOLUMINOSO", label: "Voluminoso" },
-];
 
 /**
  * Anticipación mínima para programar un viaje, en minutos.
@@ -49,15 +41,9 @@ const ANTICIPACION_MINIMA_MINUTOS = Number(process.env.NEXT_PUBLIC_ANTICIPACION_
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** `<input type="datetime-local">` espera hora **local**: no usar `toISOString()` (UTC). */
+/** Fecha y hora **locales** en `YYYY-MM-DDTHH:MM`: no usar `toISOString()` (UTC). */
 export function aFechaLocal(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function getMinFecha() {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() + ANTICIPACION_MINIMA_MINUTOS);
-  return aFechaLocal(d);
 }
 
 export const labelStyle = {
@@ -70,47 +56,14 @@ export const labelStyle = {
   marginBottom: 8,
 };
 
-/** Chips de condiciones especiales del viaje (también los usa la serie). */
-export function CondicionesSelector({ value, onToggle }: { value: Set<string>; onToggle: (c: string) => void }) {
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-      {CONDICIONES.map(({ value: c, label }) => {
-        const active = value.has(c);
-        return (
-          <button
-            key={c}
-            type="button"
-            onClick={() => onToggle(c)}
-            style={{
-              padding: "5px 12px",
-              borderRadius: "var(--radius-sm)",
-              border: "1px solid",
-              borderColor: active ? "var(--info)" : "var(--line-strong)",
-              background: active ? "var(--info-soft)" : "var(--surface)",
-              color: active ? "var(--info)" : "var(--ink-2)",
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-export function toggleEnSet(prev: Set<string>, c: string): Set<string> {
-  const next = new Set(prev);
-  if (next.has(c)) next.delete(c);
-  else next.add(c);
-  return next;
-}
-
 /**
  * Formulario de un viaje de PyME, compartido por "Pedir viaje" y "Editar viaje".
  * El precio y la zona los calcula el backend: acá no se estiman.
+ *
+ * A la derecha, un mapa que dibuja el recorrido a medida que se cargan las paradas.
+ *
+ * Todos los campos de la carga son obligatorios (19-10). El backend todavía los
+ * acepta vacíos: está pedido en `context/tasks/pendiente.md`.
  */
 export default function ViajeForm({
   choferes,
@@ -130,31 +83,31 @@ export default function ViajeForm({
   onSubmit: (v: ViajeFormEnvio) => Promise<void>;
 }) {
   const [idConductor, setIdConductor] = useState<number | "">(inicial?.id_conductor ?? "");
-  const [fecha, setFecha] = useState(inicial?.fecha ?? "");
+  const [dia, setDia] = useState(inicial?.fecha.slice(0, 10) ?? "");
+  const [hora, setHora] = useState(inicial?.fecha.slice(11, 16) ?? "");
+  const [motivo, setMotivo] = useState("");
   const [descripcion, setDescripcion] = useState(inicial?.descripcion ?? "");
   const [paradas, setParadas] = useState<ParadaForm[]>(inicial?.paradas.length ? inicial.paradas : paradasVacias());
-  const [condiciones, setCondiciones] = useState<Set<string>>(new Set(inicial?.condiciones ?? []));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const toggleCondicion = (c: string) => setCondiciones((prev) => toggleEnSet(prev, c));
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
     if (choferes && idConductor === "") return setError("Elegí el chofer que va a hacer el viaje.");
-    if (!fecha) return setError("Seleccioná la fecha y hora del viaje.");
+    if (!dia || !hora) return setError("Elegí la fecha y la hora del viaje.");
     const errorParadas = validarParadas(paradas);
     if (errorParadas) return setError(errorParadas);
+    if (!motivo.trim()) return setError("Contá el motivo del viaje.");
+    if (!descripcion.trim()) return setError("Completá las indicaciones para el chofer.");
 
     setLoading(true);
     try {
       await onSubmit({
         id_conductor: idConductor === "" ? undefined : idConductor,
-        fecha_programada: new Date(fecha).toISOString(),
+        fecha_programada: new Date(`${dia}T${hora}`).toISOString(),
         paradas: paradasAEnvio(paradas),
-        condiciones_requeridas: Array.from(condiciones),
         descripcion: descripcion.trim(),
       });
     } catch (err) {
@@ -167,87 +120,95 @@ export default function ViajeForm({
   const coordsCompletas = paradasCompletas(paradas);
 
   return (
-    <form onSubmit={handleSubmit} style={{ maxWidth: 560 }}>
-      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        {choferes && (
+    <div className="form-con-mapa">
+      <form onSubmit={handleSubmit} className="form-con-mapa__form">
+        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          {choferes && (
+            <div>
+              <label htmlFor="chofer" style={labelStyle}>Chofer</label>
+              <Select
+                id="chofer"
+                value={idConductor}
+                onChange={setIdConductor}
+                placeholder="Elegí un chofer…"
+                required
+                opciones={choferes.map((c) => ({ value: c.id_conductor, label: `${c.nombre} ${c.apellido}` }))}
+              />
+              <p className="note" style={{ marginTop: 8 }}>
+                El chofer confirma el viaje y elige con qué vehículo lo hace.
+              </p>
+            </div>
+          )}
+
           <div>
-            <label htmlFor="chofer" style={labelStyle}>Chofer</label>
-            <select
-              id="chofer"
-              className="input"
-              value={idConductor}
-              onChange={(e) => setIdConductor(e.target.value === "" ? "" : Number(e.target.value))}
+            <label htmlFor="fecha" style={labelStyle}>Fecha y hora</label>
+            <FechaPicker
+              id="fecha"
+              value={dia}
+              hora={hora}
+              conHora
               required
-            >
-              <option value="">Elegí un chofer…</option>
-              {choferes.map((c) => (
-                <option key={c.id_conductor} value={c.id_conductor}>
-                  {c.nombre} {c.apellido}
-                </option>
-              ))}
-            </select>
+              min={hoyISO()}
+              anticipacionMinutos={ANTICIPACION_MINIMA_MINUTOS}
+              onChange={(f, h) => {
+                setDia(f);
+                setHora(h);
+              }}
+            />
+          </div>
+
+          <div>
+            <label style={labelStyle}>Recorrido</label>
+            <ParadasEditor paradas={paradas} onChange={setParadas} lugares={lugares} />
+          </div>
+
+          <div>
+            <label htmlFor="motivo" style={labelStyle}>Motivo del viaje</label>
+            <input
+              id="motivo"
+              className="input"
+              maxLength={120}
+              placeholder="Ej.: reposición de stock en sucursal Norte"
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              required
+            />
+            {/* No persiste: no hay campo en la API todavía (pedido al backend). */}
             <p className="note" style={{ marginTop: 8 }}>
-              El chofer confirma el viaje y elige con qué vehículo lo hace.
+              Todavía no se guarda con el viaje: lo estamos sumando.
             </p>
           </div>
-        )}
 
-        <div>
-          <label htmlFor="fecha" style={labelStyle}>Fecha y hora</label>
-          <input
-            id="fecha"
-            type="datetime-local"
-            className="input"
-            min={getMinFecha()}
-            value={fecha}
-            onChange={(e) => setFecha(e.target.value)}
-            required
-          />
+          <div>
+            <label htmlFor="descripcion" style={labelStyle}>Indicaciones para el chofer</label>
+            <textarea
+              id="descripcion"
+              className="input"
+              rows={3}
+              maxLength={500}
+              placeholder="Qué lleva, a quién preguntar, horario de recepción…"
+              value={descripcion}
+              onChange={(e) => setDescripcion(e.target.value)}
+              required
+            />
+          </div>
+
+          {error && <Aviso onCerrar={() => setError(null)}>{error}</Aviso>}
+
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
+            <button
+              type="submit"
+              className="btn btn--primary"
+              disabled={loading || !coordsCompletas}
+              style={{ width: "100%", justifyContent: "center", opacity: loading || !coordsCompletas ? 0.5 : 1 }}
+            >
+              {loading ? enviandoLabel : submitLabel}
+            </button>
+          </div>
         </div>
+      </form>
 
-        <div>
-          <label style={labelStyle}>Recorrido</label>
-          <ParadasEditor paradas={paradas} onChange={setParadas} lugares={lugares} />
-        </div>
-
-        <div>
-          <label style={labelStyle}>
-            Condiciones especiales <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional)</span>
-          </label>
-          <CondicionesSelector value={condiciones} onToggle={toggleCondicion} />
-        </div>
-
-        <div>
-          <label htmlFor="descripcion" style={labelStyle}>
-            Indicaciones <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional)</span>
-          </label>
-          <textarea
-            id="descripcion"
-            className="input"
-            rows={3}
-            maxLength={500}
-            value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)}
-          />
-        </div>
-
-        {error && (
-          <p style={{ fontSize: 12.5, color: "var(--err)", background: "var(--err-soft)", padding: "8px 12px", borderRadius: "var(--radius-sm)" }}>
-            {error}
-          </p>
-        )}
-
-        <div style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
-          <button
-            type="submit"
-            className="btn btn--primary"
-            disabled={loading || !coordsCompletas}
-            style={{ width: "100%", justifyContent: "center", opacity: loading || !coordsCompletas ? 0.5 : 1 }}
-          >
-            {loading ? enviandoLabel : submitLabel}
-          </button>
-        </div>
-      </div>
-    </form>
+      <MapaParadas paradas={paradas} />
+    </div>
   );
 }

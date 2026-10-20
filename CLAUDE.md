@@ -24,6 +24,8 @@ Hay **cuatro roles** (`lib/roles.ts`): `CLIENTE`, `CONDUCTOR`, `GERENTE`, `ADMIN
 Modelo nuevo (09-10): **`docs/CAMBIOS-MODELO-NUEVO.md`**. Cliente API: `lib/api-pyme.ts`.
 Pasos 3 y 4 (16-10: manejo/peón, lugares guardados en `/lugares`, series en `/series`):
 **`docs/CAMBIOS-PASO-3-4.md`**.
+Comentarios del 19-10 (mensajes `Aviso`, `Select` propio, mapa en el formulario, sin
+condiciones especiales, lentitud): **`docs/CAMBIOS-UX-20-10.md`**.
 
 ## Stack
 Verificado contra `package.json`:

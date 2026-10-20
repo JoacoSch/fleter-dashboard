@@ -6,6 +6,7 @@ import AddressInput from "@/components/AddressInput";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
 import type { Lugar } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 interface Borrador {
   /** `null` = lugar nuevo. */
@@ -119,7 +120,7 @@ export default function LugaresPage() {
           onClear={() => setBorrador({ ...borrador, lat: null, lng: null })}
         />
       </div>
-      {formError && <p className="error-text">{formError}</p>}
+      {formError && <Aviso>{formError}</Aviso>}
       <div className="cluster">
         <button type="submit" className="btn btn--primary" disabled={guardando}>
           {guardando ? "Guardando..." : "Guardar"}
@@ -145,7 +146,7 @@ export default function LugaresPage() {
         )}
       </div>
 
-      {error && <div className="error-banner mb-18">{error}</div>}
+      {error && <Aviso>{error}</Aviso>}
       {aviso && <p className="note mb-18">{aviso}</p>}
       {borrador?.id_lugar == null && formulario && <div className="mb-18">{formulario}</div>}
 

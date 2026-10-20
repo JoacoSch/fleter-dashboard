@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import type { ViajeResumenInput } from "@/lib/analytics-cliente";
 import { agruparComprobantes } from "@/lib/facturacion-cliente";
-import { viajesDeMiPyme } from "@/lib/server-pyme";
+import { orgParam, viajesDeMiPyme } from "@/lib/server-pyme";
 import { mockHistorialCliente } from "@/lib/mock-historial-cliente";
 
 /**
@@ -14,7 +14,8 @@ import { mockHistorialCliente } from "@/lib/mock-historial-cliente";
 
 export async function GET(request: NextRequest) {
   const MOCK = process.env.NEXT_PUBLIC_MOCK === "true";
-  const tzParam = Number(new URL(request.url).searchParams.get("tz") ?? 180);
+  const { searchParams } = new URL(request.url);
+  const tzParam = Number(searchParams.get("tz") ?? 180);
   const tz = Number.isFinite(tzParam) ? tzParam : 180;
 
   if (MOCK) {
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
   if (!token) return Response.json({ error: "No autenticado" }, { status: 401 });
 
   try {
-    const viajes = await viajesDeMiPyme<ViajeResumenInput>(token, "historial");
+    const viajes = await viajesDeMiPyme<ViajeResumenInput>(token, "historial", orgParam(searchParams));
     return Response.json({ meses: agruparComprobantes(viajes, tz) });
   } catch {
     return Response.json({ error: "Error al obtener viajes" }, { status: 502 });

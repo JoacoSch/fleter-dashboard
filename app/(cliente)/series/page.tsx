@@ -10,6 +10,7 @@ import { ESTADO_LABEL } from "@/lib/estados";
 import { ESTADO_SERIE_LABEL, describirRecurrencia, fmtFechaCorta } from "@/lib/series";
 import type { EstadoViaje } from "@/lib/types-admin";
 import type { EstadoSerie, Serie } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 const FILTROS: { value: EstadoSerie | ""; label: string }[] = [
   { value: "ACTIVA", label: "Activas" },
@@ -70,7 +71,7 @@ export default function SeriesPage() {
         ))}
       </div>
 
-      {error && <div className="error-banner mb-18">{error}</div>}
+      {error && <Aviso>{error}</Aviso>}
 
       {(cargandoPerfil || (!series && !error)) && (
         <div className="card perfil-stack">

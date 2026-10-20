@@ -8,6 +8,7 @@ import { ESTADO_LABEL, ESTADOS_EN_CURSO, ESTADOS_TERMINALES } from "@/lib/estado
 import { useSocket } from "@/hooks/useSocket";
 import { useEmpresa } from "@/hooks/useEmpresa";
 import type { RequiereReasignacion, ViajeEmpresa } from "@/lib/types-empresa";
+import Aviso from "@/components/Aviso";
 
 const MOCK = process.env.NEXT_PUBLIC_MOCK === "true";
 
@@ -185,7 +186,7 @@ export default function GerenteViajesPage() {
       </div>
 
       {error && (
-        <div className="error-banner">Error al cargar viajes: {error}</div>
+        <Aviso>Error al cargar viajes: {error}</Aviso>
       )}
 
       {reasignaciones.map((r) => (

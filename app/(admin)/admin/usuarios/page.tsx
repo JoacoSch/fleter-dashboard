@@ -7,6 +7,7 @@ import { fmtDate } from "@/lib/utils";
 import { ROLES, type AdminUsuariosResponse } from "@/lib/types-admin";
 import type { Rol } from "@/lib/roles";
 import { Pagination } from "@/components/admin/Pagination";
+import Select from "@/components/Select";
 
 const LIMIT = 50;
 
@@ -36,16 +37,15 @@ export default function AdminUsuariosPage() {
       </div>
 
       <div className="admin-filters">
-        <label className="admin-filter">
+        <div className="admin-filter">
           <span>Rol</span>
-          <select
-            value={rol}
-            onChange={(e) => { setRol(e.target.value as Rol | ""); setPage(1); }}
-          >
-            <option value="">Todos</option>
-            {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </label>
+          <Select
+            ariaLabel="Rol"
+            value={rol || "TODOS"}
+            onChange={(v) => { setRol(v === "TODOS" ? "" : v); setPage(1); }}
+            opciones={[{ value: "TODOS" as const, label: "Todos" }, ...ROLES.map((r) => ({ value: r, label: r }))]}
+          />
+        </div>
       </div>
 
       {error && <p className="admin-error">{error}</p>}

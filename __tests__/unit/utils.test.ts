@@ -34,15 +34,19 @@ describe("formatDuracion — duración de un viaje que ve el cliente", () => {
 
 describe("formatARS — precios en pesos argentinos", () => {
   it("formatea con separador de miles es-AR (punto)", () => {
-    expect(formatARS(1500)).toBe("$1.500");
+    expect(formatARS(1500)).toBe("$1.500,00");
   });
 
   it("formatea montos grandes con dos separadores de miles", () => {
-    expect(formatARS(1234567)).toBe("$1.234.567");
+    expect(formatARS(1234567)).toBe("$1.234.567,00");
   });
 
-  it("formatea el cero sin separadores", () => {
-    expect(formatARS(0)).toBe("$0");
+  it("formatea el cero con sus dos decimales", () => {
+    expect(formatARS(0)).toBe("$0,00");
+  });
+
+  it("siempre muestra dos decimales y redondea al centavo (19-10)", () => {
+    expect(formatARS(1409.7222222222222)).toBe("$1.409,72");
   });
 });
 

@@ -14,6 +14,7 @@ import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
 import { ChevronLeft, Truck, AlertTriangle, Package } from "lucide-react";
 import MapaRuta from "@/components/MapaRuta";
 import ContactoConductor from "@/components/ContactoConductor";
+import Aviso from "@/components/Aviso";
 
 const ESTADO_LABELS: Record<string, string> = ESTADO_LABEL_ACTIVO;
 
@@ -191,7 +192,7 @@ function TrackingView({ idViaje }: { idViaje: number }) {
   }
 
   if (error) {
-    return <div className="error-banner error-banner--page">{error}</div>;
+    return <div style={{ margin: 32 }}><Aviso>{error}</Aviso></div>;
   }
 
   if (!viaje) return null;

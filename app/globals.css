@@ -1938,7 +1938,7 @@ html[data-theme="dark"] { color-scheme: dark; }
 .admin-table__strong { font-weight: 600; color: var(--ink); }
 .admin-table__muted { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-table__empty { padding: 24px 16px; text-align: center; color: var(--ink-4); font-size: 13px; }
-.admin-table__row--veh    { grid-template-columns: 0.8fr 1.4fr 1fr 1.4fr; }
+.admin-table__row--veh    { grid-template-columns: 0.8fr 1.4fr 1fr; }
 .admin-table__row--viaje  { grid-template-columns: 0.6fr 1fr 0.8fr 0.8fr; }
 .admin-table__row--viajes { grid-template-columns: 0.6fr 1.2fr 1.2fr 0.7fr 1fr 0.8fr 0.8fr; }
 .admin-table__row--parada { grid-template-columns: 0.4fr 2fr 0.8fr 1fr; }
@@ -2368,7 +2368,10 @@ button.periodo__label { cursor: pointer; }
 /* ── Detalle de viaje (cliente y conductor) ──────── */
 .vd { display: flex; flex-direction: column; gap: 16px; }
 .vd__top { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
-.vd__map { height: 380px; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow-card); }
+/* El mapa acompaña el alto de la tarjeta de al lado (min 380): con alto fijo,
+   cuando la tarjeta crecía (confirmar viaje: selector + botones) quedaba un
+   hueco vacío debajo del mapa. */
+.vd__map { min-height: 380px; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow-card); }
 .vd__summary { display: flex; flex-direction: column; gap: 16px; }
 .vd__tags { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .vd__when { font-size: 13px; color: var(--ink-3); text-transform: capitalize; }
@@ -2439,7 +2442,9 @@ button.periodo__label { cursor: pointer; }
 .parada-lugar__texto strong { font-size: 13px; color: var(--ink); }
 .parada-lugar__texto span { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parada-lugar__quitar { border: none; background: none; color: var(--ink-3); cursor: pointer; padding: 2px; display: inline-flex; }
-.parada-lugar__select { width: 116px; flex-shrink: 0; font-size: 12.5px; padding: 8px 6px; }
+.parada-lugar__select { width: 124px; flex-shrink: 0; }
+.parada-lugar__select .select__trigger { font-size: 12.5px; }
+.parada-lugar__select .select__pop { left: auto; right: 0; min-width: 220px; }
 .tl-lugar { display: inline-flex !important; align-items: center; gap: 3px; font-size: 11px !important; font-weight: 700; color: var(--accent-ink) !important; }
 .tl-lugar--borrado { color: var(--ink-4) !important; }
 
@@ -2875,9 +2880,9 @@ a.card-row, a.card { text-decoration: none; color: var(--ink); }
    Utilidades compartidas — reemplazan estilos inline
    que se repetían. Van al final para ganar por orden.
    ═══════════════════════════════════════════════════ */
-.page-narrow { max-width: 560px; }
-.page-medium { max-width: 840px; }
-.page-wide   { max-width: 1000px; }
+.page-narrow { max-width: var(--page-narrow); }
+.page-medium { max-width: var(--page-medium); }
+.page-wide   { max-width: var(--page-wide); }
 
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .stack--tight { gap: 8px; }
@@ -2900,6 +2905,7 @@ a.card-row, a.card { text-decoration: none; color: var(--ink); }
 .skeleton-line--valor { height: 32px; width: 55%; margin-bottom: 0; }
 
 /* Márgenes sueltos (valores que ya se usaban inline). */
+.mt-10 { margin-top: 10px; }
 .mt-16 { margin-top: 16px; }
 .mt-28 { margin-top: 28px; }
 .mt-32 { margin-top: 32px; }
@@ -2985,7 +2991,7 @@ a.card-row, a.card { text-decoration: none; color: var(--ink); }
   .brand-header { padding: 0; margin-bottom: 16px; justify-content: center; }
   .brand-name,
   .admin-badge,
-  .sidebar__new-plus,
+  .sidebar__new-label,
   .nav-item__label,
   .nav-item__badge,
   .nav-item__suffix,
@@ -3059,3 +3065,267 @@ html[data-theme="dark"] .isotipo__k,
 html[data-theme="dark"] .auth-split__aside .isotipo__k { fill: #1b1a17; }
 .brand-header .isotipo { width: 30px; height: 30px; }
 .auth-brand .isotipo { width: 34px; height: 34px; }
+
+/* ── Mensajes (components/Aviso.tsx) ──────────────────────────────────────
+   Un solo estilo para errores, avisos y confirmaciones en toda la app. Todos
+   se cierran. Texto en tinta (no en rojo): el color lo llevan el ícono y el
+   borde, así un párrafo largo de error se sigue leyendo cómodo. */
+.aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--aviso-c) 28%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--aviso-soft) 70%, var(--surface));
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+  animation: fl-rise var(--dur) var(--ease);
+}
+/* Sin margen propio (casi siempre vive en un flex/grid con gap). Sólo el
+   aviso suelto al nivel de la página se separa de lo que sigue. */
+.content > .aviso,
+.content > * > .aviso { margin-bottom: var(--sp-4); }
+.aviso--error { --aviso-c: var(--err);  --aviso-soft: var(--err-soft);  --aviso-ink: var(--err-ink); }
+.aviso--warn  { --aviso-c: var(--warn); --aviso-soft: var(--warn-soft); --aviso-ink: var(--warn-ink); }
+.aviso--ok    { --aviso-c: var(--ok);   --aviso-soft: var(--ok-soft);   --aviso-ink: var(--ok-ink); }
+.aviso--info  { --aviso-c: var(--info); --aviso-soft: var(--info-soft); --aviso-ink: var(--info-ink); }
+.aviso__icono { color: var(--aviso-c); flex: none; margin-top: 1px; }
+.aviso__cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aviso__titulo { font-weight: 700; color: var(--aviso-ink); }
+.aviso__texto a { color: var(--aviso-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.aviso__texto strong { color: var(--ink); font-weight: 600; }
+.aviso__accion { flex: none; align-self: center; }
+.aviso__cerrar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -2px -2px 0 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.aviso__cerrar:hover { background: color-mix(in srgb, var(--aviso-c) 14%, transparent); color: var(--ink); }
+
+/* ── Selector (components/Select.tsx) ─────────────────────────────────── */
+.select { position: relative; min-width: 0; }
+.select__trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.select__trigger:hover:not(:disabled) { border-color: var(--ink-3); }
+.select__trigger.is-open,
+.select__trigger:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.select__trigger:disabled { opacity: .6; cursor: not-allowed; }
+.select__value { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.select__value.is-placeholder { color: var(--ink-3); }
+.select__chevron { flex: none; color: var(--ink-3); transition: transform var(--dur-fast) var(--ease); }
+.select__trigger.is-open .select__chevron { transform: rotate(180deg); }
+.select__pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 180px;
+  z-index: 30;
+  max-height: 264px;
+  overflow: auto;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  animation: fl-rise var(--dur) var(--ease);
+}
+.select__opcion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.select__opcion.is-active { background: var(--surface-3); }
+.select__opcion.is-selected { font-weight: 600; }
+.select__opcion-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select__opcion-detalle { color: var(--ink-3); font-size: 12px; }
+.select__check { color: var(--accent); flex: none; }
+.select__vacio { padding: 8px 10px; font-size: 13px; color: var(--ink-3); }
+
+/* Banner de viaje en curso: se puede ocultar (botón a la derecha). */
+.active-trip-banner__wrap { position: relative; }
+.active-trip-banner__wrap .active-trip-banner { padding-right: 52px; }
+.active-trip-banner__cerrar {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+.active-trip-banner__cerrar:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+/* Avisos del shell (chofer rechazó, viaje vencido…), debajo de la topbar. */
+.shell-avisos { display: flex; flex-direction: column; gap: 8px; padding: 12px 28px 0; }
+.shell-avisos .aviso { margin-bottom: 0; }
+
+/* ── Sidebar plegable (AppShell) ──────────────────────────────────────────
+   Plegada = el mismo riel de íconos que en tablet. Las reglas repiten las del
+   @media (max-width: 899px) con el prefijo .app--plegada. */
+.sidebar-toggle {
+  position: absolute;
+  top: 22px;
+  left: calc(var(--sidebar-w) - 12px);
+  z-index: 31;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-3);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.app:hover .sidebar-toggle,
+.sidebar-toggle:focus-visible { opacity: 1; }
+.sidebar-toggle:hover { color: var(--ink); border-color: var(--ink-3); }
+.app--plegada .sidebar-toggle { left: calc(var(--sidebar-rail-w) - 12px); opacity: 1; }
+.app--plegada .sidebar-toggle svg { transform: rotate(180deg); }
+
+.app.app--plegada { grid-template-columns: var(--sidebar-rail-w) minmax(0, 1fr); }
+.app--plegada .sidebar-handle { display: none; }
+.app--plegada .sidebar { padding: 16px 8px; align-items: center; gap: 12px; }
+.app--plegada .brand-header { padding: 0; margin-bottom: 16px; justify-content: center; }
+.app--plegada .brand-name,
+.app--plegada .admin-badge,
+.app--plegada .sidebar__new-label,
+.app--plegada .nav-item__label,
+.app--plegada .nav-item__badge,
+.app--plegada .nav-item__suffix,
+.app--plegada .sidebar__recent,
+.app--plegada .sidebar__user-info { display: none; }
+.app--plegada .sidebar__nav { align-items: center; }
+.app--plegada .sidebar__new,
+.app--plegada .nav-item {
+  width: var(--tap-min);
+  height: var(--tap-min);
+  justify-content: center;
+  padding: 0;
+  margin-bottom: 0;
+}
+.app--plegada .sidebar__profile-section { margin-left: 0; margin-right: 0; }
+.app--plegada .sidebar__user,
+.app--plegada .sidebar__conductor-user { padding: 8px; justify-content: center; }
+.app--plegada .sidebar__user-menu { left: 0; right: auto; width: 200px; }
+/* En tablet ya es riel: el botón no hace nada, así que no se muestra. */
+@media (max-width: 899px) { .sidebar-toggle { display: none; } }
+
+/* En riel, el botón de pedir viaje queda sólo con el +. */
+.app--plegada .sidebar__new-plus { margin: 0; font-size: 20px; }
+@media (max-width: 899px) { .sidebar__new-plus { margin: 0; font-size: 20px; } }
+
+/* ── Ancho del contenido ──────────────────────────────────────────────────
+   Toda página se centra en el área de contenido, con un tope (--page-max)
+   para monitores muy anchos. Antes quedaba pegada a la izquierda y el vacío
+   se acumulaba a la derecha. Especificidad cero (:where) para que
+   .page-narrow / -medium / -wide sigan mandando sobre el tope. */
+:where(.content) > :where(:not(.viaje-track)) {
+  max-width: var(--page-max);
+  margin-inline: auto;
+}
+
+/* ── Formulario con mapa (ViajeForm, SerieForm) ───────────────────────────
+   El formulario a la izquierda y, a la derecha, el mapa del recorrido que se
+   arma a medida que se cargan las paradas. Fijo al hacer scroll. */
+.form-con-mapa {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+}
+.form-con-mapa__mapa {
+  position: sticky;
+  top: 0;
+  height: min(640px, calc(100vh - 180px));
+  min-height: 360px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+@media (max-width: 1079px) {
+  .form-con-mapa { grid-template-columns: minmax(0, 1fr); }
+  .form-con-mapa__form { max-width: 560px; }
+  .form-con-mapa__mapa { position: static; height: 320px; min-height: 0; order: -1; }
+}
+.admin-filter .select { min-width: 170px; }
+
+/* ── Contraseña con "ver" (components/PasswordInput.tsx) ─────────────── */
+.password { position: relative; }
+.password input { width: 100%; padding-right: 44px; }
+.password__toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.password__toggle:hover { color: var(--ink); background: var(--surface-3); }
+
+/* Diferencia llegada real vs. estimada: rojo tarde, amarillo temprano, con
+   intensidad según el desvío (el fondo lo calcula DiferenciaPill). */
+.tiempos-dif {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.tiempos-dif--tarde { color: var(--err-ink); }
+.tiempos-dif--temprano { color: var(--warn-ink); }
+.onboarding__modos { margin-bottom: var(--sp-6); }

@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { apiPyme } from "@/lib/api-pyme";
 import { fmtDate } from "@/lib/utils";
 import type { OrganizacionDeChofer } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 export default function MisPymesPage() {
   const { refreshProfile } = useAuth();
@@ -56,7 +57,7 @@ export default function MisPymesPage() {
         </div>
       </div>
 
-      {error && <div className="error-banner mb-18">{error}</div>}
+      {error && <Aviso>{error}</Aviso>}
       {aviso && <p className="note mb-18">{aviso}</p>}
 
       <div className="perfil-stack">

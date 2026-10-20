@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { fmtDate } from "@/lib/utils";
 import type { InvitacionCreada } from "@/lib/types-pyme";
+import Aviso from "@/components/Aviso";
 
 /** El código se muestra una sola vez: el backend no lo guarda en claro ni lo puede devolver de nuevo. */
 export default function CodigoInvitacion({
@@ -32,10 +33,10 @@ export default function CodigoInvitacion({
       <p className="input--mono" style={{ fontSize: 28, letterSpacing: ".08em", fontWeight: 600 }}>
         {invitacion.codigo}
       </p>
-      <p className="note note--warn mb-18" style={{ marginTop: 12 }}>
+      <Aviso tipo="warn" className="mt-16 mb-18">
         Copialo ahora: <strong>no se vuelve a mostrar</strong>. Sirve una sola vez y vence el{" "}
         {fmtDate(invitacion.fecha_vencimiento)}.
-      </p>
+      </Aviso>
       <div className="cluster">
         <button type="button" className="btn btn--primary" onClick={copiar}>
           {copiado ? <Check size={14} /> : <Copy size={14} />} {copiado ? "Copiado" : "Copiar código"}

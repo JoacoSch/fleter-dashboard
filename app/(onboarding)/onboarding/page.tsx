@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api";
 import { mensajeCanje } from "@/lib/canje";
 import { apiPyme } from "@/lib/api-pyme";
 import { codigoCompleto, formatCodigoInvitacion } from "@/lib/pyme";
+import Aviso from "@/components/Aviso";
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -72,17 +73,19 @@ export default function OnboardingPage() {
       <h1 className="auth-title">Tu PyME</h1>
       <p className="auth-subtitle">Todavía no pertenecés a ninguna.</p>
 
-      <div className="option-cards">
-        <button type="button" className={`option-card${modo === "crear" ? " is-active" : ""}`} onClick={() => { setModo("crear"); setError(""); }}>
+      <div className="option-cards onboarding__modos">
+        <button type="button" className={`option-card${modo === "crear" ? " is-selected" : ""}`} aria-pressed={modo === "crear"} onClick={() => { setModo("crear"); setError(""); }}>
           <span className="option-card__title">Crear una PyME</span>
+          <span className="option-card__desc">Sos el responsable y sumás a tu equipo.</span>
         </button>
-        <button type="button" className={`option-card${modo === "codigo" ? " is-active" : ""}`} onClick={() => { setModo("codigo"); setError(""); }}>
+        <button type="button" className={`option-card${modo === "codigo" ? " is-selected" : ""}`} aria-pressed={modo === "codigo"} onClick={() => { setModo("codigo"); setError(""); }}>
           <span className="option-card__title">Tengo un código</span>
+          <span className="option-card__desc">Te invitó alguien de una PyME.</span>
         </button>
       </div>
 
       {modo === "crear" ? (
-        <form onSubmit={crear}>
+        <form onSubmit={crear} className="auth-form">
           <div className="field">
             <label htmlFor="nombre">Nombre de la PyME</label>
             <input id="nombre" type="text" value={form.nombre} onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))} required autoComplete="organization" />
@@ -91,19 +94,19 @@ export default function OnboardingPage() {
             <label htmlFor="cuit">CUIT</label>
             <input id="cuit" type="text" inputMode="numeric" placeholder="30-12345678-9" value={form.cuit} onChange={(e) => setForm((f) => ({ ...f, cuit: e.target.value }))} required />
           </div>
-          {error && <p className="auth-error">{error}</p>}
-          <button type="submit" className="btn btn--primary btn--lg" disabled={loading}>
+          {error && <Aviso>{error}</Aviso>}
+          <button type="submit" className="btn btn--primary btn--full" disabled={loading}>
             {loading ? "Creando..." : "Crear PyME"}
           </button>
         </form>
       ) : (
-        <form onSubmit={canjear}>
+        <form onSubmit={canjear} className="auth-form">
           <div className="field">
             <label htmlFor="codigo">Código de invitación</label>
             <input id="codigo" type="text" placeholder="XXXXX-XXXXX" value={codigo} onChange={(e) => setCodigo(formatCodigoInvitacion(e.target.value))} required autoComplete="off" />
           </div>
-          {error && <p className="auth-error">{error}</p>}
-          <button type="submit" className="btn btn--primary btn--lg" disabled={loading || !codigoCompleto(codigo)}>
+          {error && <Aviso>{error}</Aviso>}
+          <button type="submit" className="btn btn--primary btn--full" disabled={loading || !codigoCompleto(codigo)}>
             {loading ? "Verificando..." : "Unirme"}
           </button>
         </form>

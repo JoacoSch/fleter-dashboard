@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { Plus, Truck } from "lucide-react";
 import { api } from "@/lib/api";
-import { etiquetaTipoVehiculo, etiquetaCondicion } from "@/lib/vehiculos";
+import { etiquetaTipoVehiculo } from "@/lib/vehiculos";
 import VehiculoForm, { IconoTipoVehiculo, type Vehiculo } from "@/components/conductor/VehiculoForm";
+import Aviso from "@/components/Aviso";
 
 export default function MisVehiculosPage() {
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>([]);
@@ -66,7 +67,7 @@ export default function MisVehiculosPage() {
         </div>
       )}
 
-      {listError && <div className="error-banner">{listError}</div>}
+      {listError && <Aviso>{listError}</Aviso>}
 
       {loadingList && <div className="card skeleton skeleton--row" />}
 
@@ -88,11 +89,6 @@ export default function MisVehiculosPage() {
               <span className="veh-card__patente">{v.patente.toUpperCase()}</span>
               <p className="veh-card__title">{v.marca} {v.modelo}</p>
               <p className="veh-card__meta">{etiquetaTipoVehiculo(v.tipo_vehiculo)} · {v.anio} · {v.color}</p>
-              {v.condiciones.length > 0 && (
-                <div className="cred-list">
-                  {v.condiciones.map((c) => <span key={c.id_condicion} className="cond">{etiquetaCondicion(c.condicion)}</span>)}
-                </div>
-              )}
             </div>
             <button
               className="btn btn--ghost btn--danger"
