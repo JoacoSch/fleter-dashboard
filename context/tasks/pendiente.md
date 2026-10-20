@@ -44,6 +44,12 @@ Pedido: hacer `nro_licencia` y `licencia_vencimiento` **opcionales** en
 `POST /api/auth/registro-conductor`. Hasta que lo estén, la web conserva el paso
 (si se saca, el registro falla con `400`).
 
+### Alta de vehículo: no se pide sacar nada
+Se revisó (20-10) si algún campo de `POST /api/conductores/mis-vehiculos` sobraba. Los
+cinco (`patente`, `marca`, `modelo`, `anio`, `color`) son obligatorios **y se usan**: la
+PyME los ve en el detalle del viaje y en Choferes, y el chofer elige el vehículo por
+patente al confirmar. Queda como está.
+
 ---
 
 ## ⚠️ Auth de staging caída — bloquea toda verificación (19-08)
