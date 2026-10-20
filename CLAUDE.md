@@ -22,6 +22,8 @@ Hay **cuatro roles** (`lib/roles.ts`): `CLIENTE`, `CONDUCTOR`, `GERENTE`, `ADMIN
 - `ADMIN` administra la plataforma.
 
 Modelo nuevo (09-10): **`docs/CAMBIOS-MODELO-NUEVO.md`**. Cliente API: `lib/api-pyme.ts`.
+Pasos 3 y 4 (16-10: manejo/peón, lugares guardados en `/lugares`, series en `/series`):
+**`docs/CAMBIOS-PASO-3-4.md`**.
 
 ## Stack
 Verificado contra `package.json`:
@@ -56,7 +58,7 @@ hacen fetch. Nada con valor comercial pasa por ahí.
 | F1-cliente | Auth + dashboard analítico de la PyME | Implementado, sin verificar contra backend real |
 | F2-cliente | Viaje activo en tiempo real (banner + mapa) | Implementado, sin verificar contra backend real |
 | F3-gerente | Panel del gerente: reservar y distribuir viajes | Implementado contra `lib/mocks-gerente.ts`; **dormido** (marketplace) |
-| F6-pyme | Modelo nuevo: PyME, choferes y viaje interno | Implementado en MOCK; sin verificar contra backend real ni en navegador |
+| F6-pyme | Modelo nuevo: PyME, choferes y viaje interno (+ Pasos 3 y 4) | Implementado en MOCK; Pasos 3 y 4 recorridos en navegador en MOCK; sin verificar contra backend real |
 | F4-gerente-stats | Estadísticas históricas del gerente | No empezado |
 | F5-landing | Landing pública en `/` (WebGL + scroll, 10 secciones) | Implementada y desplegada el 24-09; ver `docs/CAMBIOS-LANDING-24-09.md` |
 

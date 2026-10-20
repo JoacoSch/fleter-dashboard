@@ -234,8 +234,11 @@ falta, dónde se nota en el front y qué habría que agregar.
 - **Solución futura:** subida a R2 + `foto_url` en `mis-vehiculos` y en el `vehiculo`
   del detalle del viaje.
 
-### Distancia planificada
-- **Qué falta:** `distancia_estimada_km` en los GET de viaje. Hoy sólo viene al crear
+### ~~Distancia planificada~~ — RESUELTO (Paso 3, 16-10)
+- `estimado.distancia_km` y `real.distancia_km` (GPS) vienen en los GET de viaje de PyME y chofer;
+  el detalle los usa y la medición del mapa queda sólo para viajes anteriores al Paso 3.
+- Lo de abajo es la historia.
+- **Qué faltaba:** `distancia_estimada_km` en los GET de viaje. Hoy sólo viene al crear
   el viaje (`POST /api/viajes` → `desglose_estimado.distancia_km`).
 - **Dónde:** km en las cards y el detalle del conductor y en el detalle del cliente.
 - **Placeholder actual:** se mide la ruta dibujada con Google
