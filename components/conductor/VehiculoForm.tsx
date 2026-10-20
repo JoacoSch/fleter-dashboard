@@ -117,26 +117,28 @@ export default function VehiculoForm({
 
       <section className="form-section">
         <p className="form-section__title">Datos del vehículo</p>
-        <div className="form-grid form-grid--3">
-          <div className="field">
+        {/* 5 campos (todos obligatorios en la API): patente y color arriba, marca/modelo/año abajo.
+            En la grilla de 3 quedaban Año y Color sueltos en una segunda fila a medias. */}
+        <div className="form-grid form-grid--6">
+          <div className="field form-grid__span-3">
             <label htmlFor="vh-patente">Patente</label>
             <input id="vh-patente" type="text" placeholder="AB123CD" value={form.patente} onChange={set("patente")} required minLength={6} maxLength={8} className="patente" />
           </div>
-          <div className="field">
+          <div className="field form-grid__span-3">
+            <label htmlFor="vh-color">Color</label>
+            <input id="vh-color" type="text" placeholder="Blanco" value={form.color} onChange={set("color")} required />
+          </div>
+          <div className="field form-grid__span-2">
             <label htmlFor="vh-marca">Marca</label>
             <input id="vh-marca" type="text" placeholder="Ford" value={form.marca} onChange={set("marca")} required />
           </div>
-          <div className="field">
+          <div className="field form-grid__span-2">
             <label htmlFor="vh-modelo">Modelo</label>
             <input id="vh-modelo" type="text" placeholder="Transit" value={form.modelo} onChange={set("modelo")} required />
           </div>
-          <div className="field">
+          <div className="field form-grid__span-2">
             <label htmlFor="vh-anio">Año</label>
             <input id="vh-anio" type="number" inputMode="numeric" placeholder="2020" value={form.anio} onChange={set("anio")} required min={ANIO_VEHICULO_MIN} max={ANIO_MAX} />
-          </div>
-          <div className="field">
-            <label htmlFor="vh-color">Color</label>
-            <input id="vh-color" type="text" placeholder="Blanco" value={form.color} onChange={set("color")} required />
           </div>
         </div>
       </section>

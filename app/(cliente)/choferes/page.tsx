@@ -88,7 +88,7 @@ export default function ChoferesPage() {
         </div>
       )}
 
-      <div className="perfil-stack">
+      <div className="choferes-grid">
         {choferes?.map((c) => (
           <div key={c.id_conductor} className="card">
             <div className="card-head">

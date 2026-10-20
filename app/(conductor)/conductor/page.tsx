@@ -21,8 +21,9 @@ export default function ConductorHome() {
 
   if (loading || tienePymes) return <div className="card skeleton" style={{ maxWidth: 480, height: 200 }} />;
 
+  // Una sola tarea (canjear el código): columna angosta y centrada.
   return (
-    <div>
+    <div className="page-narrow">
       <div className="section-header">
         <div>
           <h2>Bienvenido</h2>

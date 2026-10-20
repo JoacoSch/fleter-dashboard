@@ -12,7 +12,7 @@ Pedidos al backend que salen de acá: `context/tasks/pendiente.md` → "Pedidos 
 | Comentario | Qué se hizo | Dónde |
 |---|---|---|
 | Espaciado de /onboarding | Los dos formularios no tenían clase y los campos quedaban pegados. Ahora usan `.auth-form` (gap 16), las tarjetas "Crear / Tengo un código" se separan del form y marcan la elegida (usaban `is-active`, que no tiene estilo; el CSS espera `is-selected`). | `app/(onboarding)/onboarding/page.tsx` |
-| Espaciado general | No existe una "skill de spacing" instalada. Se corrigió a mano lo que tocaban los cambios de esta tanda (mensajes dentro de formularios, canje de código). | — |
+| Espaciado general | Pasada con la skill **impeccable** (`layout`), recorriendo cliente, conductor y auth en el navegador a 1512 px. Ver "Pasada de espaciado" abajo. | `globals.css` y páginas |
 | Lenta | Ver "Diagnóstico de lentitud" abajo. | — |
 | Espacio vacío a la derecha | El contenido se centra con un tope de 1440 px y `page-medium` / `page-wide` pasan de 840 / 1000 a 960 / 1240. Pedir viaje, Editar y Nueva serie usan el ancho con el mapa. | `app/tokens/spacing.css`, `app/globals.css` |
 | Cerrar la sidebar | Botón en el borde (aparece al pasar el mouse): la pliega al riel de íconos de tablet. Se recuerda en `localStorage`. | `components/shells/AppShell.tsx` |
@@ -31,6 +31,29 @@ Pedidos al backend que salen de acá: `context/tasks/pendiente.md` → "Pedidos 
 | ¿Iniciar el viaje desde la web? | **A propósito, por contrato.** `POST /api/choferes/viajes/:id/iniciar` exige la posición del celular a ≤ 50 m del origen y estar dentro de la ventana de inicio. Además iniciar arranca el GPS, que sale del celular. La web no tiene ninguna de las dos cosas. | contrato, líneas ~5100-5145 |
 | Todos los campos de carga requeridos | Motivo e indicaciones obligatorios en la web. Pedido al back que también lo sean ahí. | `pendiente.md` |
 | Tarde en rojo / temprano en amarillo | En la tabla de tiempos del detalle, la diferencia es una pastilla roja (tarde) o amarilla (temprano) cuya intensidad crece con el desvío hasta 30 min. | `tonoDiferencia` en `lib/viajes.ts`, `viajes/[id]/page.tsx` |
+
+## Pasada de espaciado (skill impeccable → layout)
+
+Instaladas: `emil-design-eng` (Emil Kowalski: animación y pulido, no trae reglas de
+espaciado) e `impeccable` (pbakaus). De impeccable se siguieron `layout.md` y
+`craft-floor.md` a mano: **no se corrió su lanzador**, que en el primer uso descarga y
+ejecuta un binario.
+
+| Dónde | Problema | Arreglo |
+|---|---|---|
+| Pedir viaje, Editar, Nueva serie | La bajada del título quedaba flotando en el extremo derecho | `.section-header > h2 + p` va debajo del título |
+| Formularios de viaje y serie | Caja gris de ayuda debajo de cada campo, compitiendo con los campos | Texto de ayuda (`.hint`), sin caja |
+| Equipo | Columna de 560 px y el resto de la pantalla vacío | Datos e invitaciones a la par, miembros a todo el ancho |
+| Choferes | Igual | Grilla de tarjetas que llena el ancho |
+| Perfil | Igual | Tarjetas en dos columnas |
+| Mis PyMEs (chofer) | Lista de 560 px y canje de 480 px pegados a la izquierda | Lado a lado |
+| Mis vehículos (chofer) | Lista de una columna | Grilla de dos |
+| Conductor (todas) | Barra superior vacía que sólo ocupaba alto | Sacada |
+| Registro de vehículo | 5 campos en grilla de 3: Año y Color sueltos en una fila a medias | Patente + Color, después Marca + Modelo + Año |
+| Bienvenida del chofer | Formulario único a todo el ancho | Columna angosta centrada (una sola tarea) |
+
+Los cinco campos del vehículo (patente, marca, modelo, año, color) son **obligatorios**
+en `POST /api/conductores/mis-vehiculos`, así que ninguno se sacó.
 
 ## Diagnóstico de lentitud
 

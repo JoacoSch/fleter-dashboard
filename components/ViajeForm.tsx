@@ -134,7 +134,7 @@ export default function ViajeForm({
                 required
                 opciones={choferes.map((c) => ({ value: c.id_conductor, label: `${c.nombre} ${c.apellido}` }))}
               />
-              <p className="note" style={{ marginTop: 8 }}>
+              <p className="hint">
                 El chofer confirma el viaje y elige con qué vehículo lo hace.
               </p>
             </div>
@@ -174,7 +174,7 @@ export default function ViajeForm({
               required
             />
             {/* No persiste: no hay campo en la API todavía (pedido al backend). */}
-            <p className="note" style={{ marginTop: 8 }}>
+            <p className="hint">
               Todavía no se guarda con el viaje: lo estamos sumando.
             </p>
           </div>

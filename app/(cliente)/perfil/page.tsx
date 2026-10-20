@@ -133,7 +133,7 @@ export default function PerfilPage() {
       )}
 
       {!loading && !error && perfil && (
-        <div className="perfil-stack">
+        <div className="perfil-cards">
           {/* Datos personales */}
           <div className="card">
             <p className="metric__label card-section-label">Datos personales</p>

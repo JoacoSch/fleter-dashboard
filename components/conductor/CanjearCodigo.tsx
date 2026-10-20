@@ -28,7 +28,7 @@ export default function CanjearCodigo({ onListo }: { onListo: (pyme: string) => 
   }
 
   return (
-    <form onSubmit={canjear} className="card card--form" style={{ maxWidth: 480 }}>
+    <form onSubmit={canjear} className="card card--form">
       <p className="card-title">Vincularme a una PyME</p>
       <p className="card-sub">Ingresá el código que te pasó la PyME. Sirve una sola vez y vence a las 72 horas.</p>
       <div className="field" style={{ marginTop: 16 }}>

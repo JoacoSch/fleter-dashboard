@@ -60,7 +60,8 @@ export default function MisPymesPage() {
       {error && <Aviso>{error}</Aviso>}
       {aviso && <p className="note mb-18">{aviso}</p>}
 
-      <div className="perfil-stack">
+      {/* Lista y alta lado a lado: antes eran dos cajas de 560 y 480 px pegadas a la izquierda. */}
+      <div className="perfil-cards">
         <div className="card">
           {!pymes && !error && <div className="skeleton" style={{ height: 48 }} />}
           {pymes?.length === 0 && <p className="empty empty--sm">No estás vinculado a ninguna PyME.</p>}

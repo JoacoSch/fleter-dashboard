@@ -47,7 +47,7 @@ export default function MisVehiculosPage() {
   }
 
   return (
-    <div className="page-medium">
+    <div className="page-wide">
       <div className="section-header">
         <div>
           <h2>Mis vehículos</h2>
@@ -80,7 +80,7 @@ export default function MisVehiculosPage() {
         </div>
       )}
 
-      <div className="stack">
+      <div className="perfil-cards">
         {vehiculos.map((v) => (
           <div key={v.id_vehiculo} className="card veh-card">
             {/* Ícono del tipo y no la foto elegida: la foto todavía no se guarda. */}

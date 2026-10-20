@@ -105,7 +105,6 @@ export default function ConductorShell({
       </aside>
 
       <div className="main">
-        <header className="topbar" />
         <main className="content">
           {children}
         </main>

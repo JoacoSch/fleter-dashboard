@@ -124,7 +124,7 @@ export default function SerieForm({
             required
             opciones={choferes.map((c) => ({ value: c.id_conductor, label: `${c.nombre} ${c.apellido}` }))}
           />
-          <p className="note" style={{ marginTop: 8 }}>
+          <p className="hint">
             Le asignamos todos los viajes de la serie. Los confirma o rechaza uno por uno.
           </p>
         </div>
@@ -172,7 +172,7 @@ export default function SerieForm({
                 opciones={Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: `Día ${i + 1}` }))}
               />
               {diaMes > 28 && (
-                <p className="note" style={{ marginTop: 8 }}>
+                <p className="hint">
                   En los meses que no tienen día {diaMes}, el viaje va el último día del mes.
                 </p>
               )}
@@ -232,7 +232,7 @@ export default function SerieForm({
             required
           />
           {/* No persiste: no hay campo en la API todavía (pedido al backend). */}
-          <p className="note" style={{ marginTop: 8 }}>Todavía no se guarda con la serie: lo estamos sumando.</p>
+          <p className="hint">Todavía no se guarda con la serie: lo estamos sumando.</p>
         </div>
 
         <div>

@@ -168,7 +168,8 @@ export default function EquipoPage() {
       {error && <Aviso>{error}</Aviso>}
       {aviso && <p className="note mb-18">{aviso}</p>}
 
-      <div className="perfil-stack">
+      {/* Datos e invitaciones lado a lado; los miembros (tabla) a todo el ancho. */}
+      <div className="equipo-grid">
         {org && (
           <div className="card">
             <div className="card-head">
@@ -225,6 +226,49 @@ export default function EquipoPage() {
         )}
 
         <div className="card">
+          <p className="metric__label card-section-label">Invitaciones</p>
+          <p className="note mb-18">
+            Cada código sirve una sola vez, vence a las 72 horas y se muestra únicamente al generarlo.
+          </p>
+          <div className="cluster" style={{ marginBottom: 16 }}>
+            <button type="button" className="btn btn--primary" disabled={generando !== null} onClick={() => generar("CHOFER")}>
+              {generando === "CHOFER" ? "Generando..." : "Código para un chofer"}
+            </button>
+            {esResponsable && (
+              <button type="button" className="btn" disabled={generando !== null} onClick={() => generar("MIEMBRO")}>
+                {generando === "MIEMBRO" ? "Generando..." : "Código para un miembro"}
+              </button>
+            )}
+          </div>
+
+          {codigo && <div style={{ marginBottom: 16 }}><CodigoInvitacion invitacion={codigo} onCerrar={() => setCodigo(null)} /></div>}
+
+          {pendientes.length === 0 ? (
+            <p className="empty empty--sm">No hay invitaciones pendientes.</p>
+          ) : (
+            <div className="admin-table">
+              {pendientes.map((p) => (
+                <div key={p.id_invitacion} className="admin-table__row" style={{ gridTemplateColumns: "0.8fr 1.4fr 1fr 0.8fr" }}>
+                  <span className="admin-table__strong">{p.tipo === "CHOFER" ? "Chofer" : "Miembro"}</span>
+                  <span className="admin-table__muted">Creada por {p.creada_por.nombre} {p.creada_por.apellido}</span>
+                  <span className="admin-table__muted">Vence {fmtDate(p.fecha_vencimiento)}</span>
+                  <span className="cluster cluster--end">
+                    {(esResponsable || p.tipo === "CHOFER") && (
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--danger"
+                        onClick={() => accion(() => apiPyme.revocarInvitacion(id!, p.id_invitacion), "Invitación revocada")}
+                      >
+                        Revocar
+                      </button>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="card equipo-grid__ancho">
           <p className="metric__label card-section-label">Miembros</p>
           <div className="admin-table">
             <div className="admin-table__row admin-table__row--head" style={{ gridTemplateColumns: "1.4fr 1.6fr 0.9fr 1.4fr" }}>
@@ -274,49 +318,6 @@ export default function EquipoPage() {
           </div>
         </div>
 
-        <div className="card">
-          <p className="metric__label card-section-label">Invitaciones</p>
-          <p className="note mb-18">
-            Cada código sirve una sola vez, vence a las 72 horas y se muestra únicamente al generarlo.
-          </p>
-          <div className="cluster" style={{ marginBottom: 16 }}>
-            <button type="button" className="btn btn--primary" disabled={generando !== null} onClick={() => generar("CHOFER")}>
-              {generando === "CHOFER" ? "Generando..." : "Código para un chofer"}
-            </button>
-            {esResponsable && (
-              <button type="button" className="btn" disabled={generando !== null} onClick={() => generar("MIEMBRO")}>
-                {generando === "MIEMBRO" ? "Generando..." : "Código para un miembro"}
-              </button>
-            )}
-          </div>
-
-          {codigo && <div style={{ marginBottom: 16 }}><CodigoInvitacion invitacion={codigo} onCerrar={() => setCodigo(null)} /></div>}
-
-          {pendientes.length === 0 ? (
-            <p className="empty empty--sm">No hay invitaciones pendientes.</p>
-          ) : (
-            <div className="admin-table">
-              {pendientes.map((p) => (
-                <div key={p.id_invitacion} className="admin-table__row" style={{ gridTemplateColumns: "0.8fr 1.4fr 1fr 0.8fr" }}>
-                  <span className="admin-table__strong">{p.tipo === "CHOFER" ? "Chofer" : "Miembro"}</span>
-                  <span className="admin-table__muted">Creada por {p.creada_por.nombre} {p.creada_por.apellido}</span>
-                  <span className="admin-table__muted">Vence {fmtDate(p.fecha_vencimiento)}</span>
-                  <span className="cluster cluster--end">
-                    {(esResponsable || p.tipo === "CHOFER") && (
-                      <button
-                        type="button"
-                        className="btn btn--sm btn--danger"
-                        onClick={() => accion(() => apiPyme.revocarInvitacion(id!, p.id_invitacion), "Invitación revocada")}
-                      >
-                        Revocar
-                      </button>
-                    )}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );
