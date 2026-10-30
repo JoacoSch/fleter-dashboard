@@ -62,11 +62,11 @@ hacen fetch. Nada con valor comercial pasa por ahí.
 | F3-gerente | Panel del gerente: reservar y distribuir viajes | Implementado contra `lib/mocks-gerente.ts`; **dormido** (marketplace) |
 | F6-pyme | Modelo nuevo: PyME, choferes y viaje interno (+ Pasos 3 y 4) | Implementado en MOCK; Pasos 3 y 4 recorridos en navegador en MOCK; sin verificar contra backend real |
 | F4-gerente-stats | Estadísticas históricas del gerente | No empezado |
-| F5-landing | Landing pública en `/` (WebGL + scroll, 10 secciones) | Implementada y desplegada el 24-09; ver `docs/CAMBIOS-LANDING-24-09.md` |
+| F5-landing | Landing pública en `/` (v2 minimalista, contacto en la misma página) | v2 implementada el 30-10, sin desplegar; ver `docs/CAMBIOS-LANDING-30-10.md` (la v1 del 24-09: `docs/CAMBIOS-LANDING-24-09.md`) |
 
 Estado detallado y verificado archivo por archivo: **`ESTADO-REAL.md`**.
 
-**Rutas (desde el 15-09):** `/` es la landing pública (real desde el 24-09, ver `docs/CAMBIOS-LANDING-24-09.md`; `/contacto` es placeholder); el dashboard de
+**Rutas (desde el 15-09):** `/` es la landing pública (v2 del 30-10, ver `docs/CAMBIOS-LANDING-30-10.md`; `/contacto` redirige a `/#contacto`); el dashboard de
 la PyME está en **`/panel`** (equipo en `/equipo`, choferes en `/choferes`) (`homeForRole`). Rediseño de auth, PyME y conductor a
 partir del feedback del 15-09: **`docs/CAMBIOS-UX-15-09.md`**.
 

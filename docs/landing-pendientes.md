@@ -24,7 +24,7 @@
 
 | # | Qué | Quién |
 |---|---|---|
-| 8 | Que el **formulario de contacto envíe** (hoy es una maqueta). Definir servicio de mail (el dominio usa Zoho). | Web + decisión |
-| 9 | **Número de WhatsApp** comercial. | Negocio |
-| 10 | **Equipo**: nombres, roles, fotos y una línea sobre por qué arman Fleter. | Equipo |
-| 11 | **Modelo de precio** para el FAQ "¿Cuánto cuesta?" (aunque sea sin cifras: "un fijo por viaje"). | Negocio (`OPEN.md` → D2, D4) |
+| 8 | ~~Que el formulario envíe~~ — **hecho el 30-10** con Resend (`app/api/contacto/route.ts`). Falta cargar `RESEND_API_KEY` y `CONTACTO_REMITENTE` y verificar el dominio en Resend. | DevOps |
+| 9 | **Número de WhatsApp** comercial → `NEXT_PUBLIC_WHATSAPP_NUMERO`. Sin él no se muestra el botón. | Negocio |
+| 10 | **Equipo**: nombres, roles, fotos y una línea sobre por qué arman Fleter → `EQUIPO` en `lib/landing.ts`. Vacío, la sección no aparece. | Equipo |
+| 11 | **Modelo de precio** para el FAQ "¿Cuánto cuesta?" (aunque sea sin cifras). Hoy la pregunta no está. | Negocio (`OPEN.md` → D2, D4) |

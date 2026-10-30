@@ -1,27 +1,44 @@
-import Hero from "@/components/landing/sections/Hero";
-import Problema from "@/components/landing/sections/Problema";
-import ComoFunciona from "@/components/landing/sections/ComoFunciona";
-import CoreFeatures from "@/components/landing/sections/CoreFeatures";
-import Plataforma from "@/components/landing/sections/Plataforma";
-import Funciones from "@/components/landing/sections/Funciones";
-import Metricas from "@/components/landing/sections/Metricas";
-import Onboarding from "@/components/landing/sections/Onboarding";
-import Faq from "@/components/landing/sections/Faq";
-import Cierre from "@/components/landing/sections/Cierre";
+import Hero from "@/components/landing/Hero";
+import { AntesCon, ComoFunciona, Empezar, Equipo, Faq, Footer, Producto } from "@/components/landing/Secciones";
+import Contacto from "@/components/landing/Contacto";
+import { CONTACT_EMAIL } from "@/lib/contacto";
+import { FAQ, SITE_URL } from "@/lib/landing";
+
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      name: "Fleter",
+      url: SITE_URL,
+      logo: `${SITE_URL}/logo/app-icon.svg`,
+      email: CONTACT_EMAIL,
+      areaServed: "AR",
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: FAQ.map((q) => ({
+        "@type": "Question",
+        name: q.pregunta,
+        acceptedAnswer: { "@type": "Answer", text: q.respuesta },
+      })),
+    },
+  ],
+};
 
 export default function LandingPage() {
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
       <Hero />
-      <Problema />
+      <AntesCon />
       <ComoFunciona />
-      <CoreFeatures />
-      <Plataforma />
-      <Funciones />
-      <Metricas />
-      <Onboarding />
+      <Producto />
+      <Empezar />
+      <Equipo />
       <Faq />
-      <Cierre />
+      <Contacto />
+      <Footer />
     </>
   );
 }

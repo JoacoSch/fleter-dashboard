@@ -3,7 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 // Rutas públicas del grupo (auth): accesibles sin sesión.
 const PUBLIC_PATHS = new Set([
   "/", // landing
-  "/contacto", // destino del CTA "Empezar" de la landing
+  "/contacto", // redirige a /#contacto (links viejos)
+  "/robots.txt",
+  "/sitemap.xml",
   "/login",
   "/registro",
   "/registro/conductor",
