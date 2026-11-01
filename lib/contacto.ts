@@ -81,7 +81,7 @@ export function textoContacto(c: Contacto): string {
     `Empresa: ${c.empresa}`,
     `Email: ${c.email}`,
     `Teléfono: ${c.telefono || "—"}`,
-    `Choferes: ${c.choferes || "—"}`,
+    `Fleteros: ${c.choferes || "—"}`,
     "",
     c.mensaje || "(sin mensaje)",
   ].join("\n");

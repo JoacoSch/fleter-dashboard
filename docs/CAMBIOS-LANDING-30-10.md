@@ -77,3 +77,8 @@ honeypot (`sitio`) y límites de largo; no hay rate limit.
   de los datos (hoy dice "Fleter"); revisarla con quien corresponda antes de publicar.
 - **Botón flotante de WhatsApp** en celular (≤ 760 px), sólo con número configurado.
 - Nav y CTA ahora apuntan a `/#…` para funcionar también desde `/privacidad`.
+- **"Flota propia" → "fleteros de confianza"** (01-11): el segmento de D1 son PyMEs
+  con *fleteros propios habituales* (independientes, con vehículo propio, que pueden
+  trabajar para varias PyMEs), no empresas con camiones y choferes en relación de
+  dependencia. Cambió la etiqueta del hero, "Charla", la pregunta de liquidación del
+  FAQ y el campo del formulario ("¿Con cuántos fleteros trabajás?").

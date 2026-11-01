@@ -69,7 +69,7 @@ export const FUNCIONES: Item[] = [
 ];
 
 export const EMPEZAR: Item[] = [
-  { titulo: "Charla", texto: "Conocemos tu operación y cómo le pagás hoy a tu flota." },
+  { titulo: "Charla", texto: "Conocemos tu operación y cómo le pagás hoy a tus fleteros." },
   { titulo: "Configuración", texto: "Dejamos Fleter armado para tu empresa: tus lugares y tu equipo." },
   { titulo: "Tus choferes", texto: "Se suman a la app con un código de invitación." },
   { titulo: "Primer viaje", texto: "Y el papel no vuelve más." },
@@ -98,7 +98,7 @@ export const FAQ: { pregunta: string; respuesta: string }[] = [
     respuesta: "Sí. Fleter se arma a la medida de tu operación, chica o grande.",
   },
   {
-    pregunta: "¿Cómo se arma la liquidación de mi flota?",
+    pregunta: "¿Cómo se arma la liquidación de mis fleteros?",
     respuesta:
       "En la charla vemos cómo le pagás hoy: por viaje, por quincena, por mes o por kilómetro. A los primeros clientes se la configuramos nosotros.",
   },

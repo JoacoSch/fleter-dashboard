@@ -126,7 +126,7 @@ export default function ContactForm() {
 
       <fieldset className="lp-field lp-rangos">
         <legend>
-          ¿Cuántos choferes tenés?<span className="lp-opcional"> (opcional)</span>
+          ¿Con cuántos fleteros trabajás?<span className="lp-opcional"> (opcional)</span>
         </legend>
         <div>
           {RANGOS_CHOFERES.map((r) => (

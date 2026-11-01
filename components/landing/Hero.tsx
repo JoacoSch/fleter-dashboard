@@ -61,7 +61,7 @@ export default function Hero() {
     <section className="lp-hero" aria-labelledby="hero-titulo">
       <div className="lp-wrap lp-hero__grid">
         <div className="lp-hero__copy">
-          <p className="lp-eyebrow">Para PyMEs con flota propia</p>
+          <p className="lp-eyebrow">Para PyMEs que trabajan con sus fleteros de confianza</p>
           <h1 className="lp-display" id="hero-titulo">
             Tus choferes de siempre. <span>Sin el trabajo de siempre.</span>
           </h1>
