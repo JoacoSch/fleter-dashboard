@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Nav from "@/components/landing/Nav";
+import { WhatsappFlotante } from "@/components/landing/ui";
 import { SITE_URL } from "@/lib/landing";
 import "@/styles/landing.css";
 
@@ -29,6 +30,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       </a>
       <Nav />
       <main id="contenido">{children}</main>
+      <WhatsappFlotante />
     </div>
   );
 }

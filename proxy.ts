@@ -6,6 +6,7 @@ const PUBLIC_PATHS = new Set([
   "/contacto", // redirige a /#contacto (links viejos)
   "/robots.txt",
   "/sitemap.xml",
+  "/privacidad",
   "/login",
   "/registro",
   "/registro/conductor",

@@ -2,15 +2,16 @@
  * Contenido de la landing pública (`/`). Todo el copy que depende del estado del
  * producto vive acá, para poder actualizarlo sin tocar componentes.
  *
- * `pronto: true` muestra la etiqueta "Próximamente". Cuando la función exista de
- * verdad, se pasa a `false` (o se borra la clave). Ver `docs/landing-pendientes.md`.
+ * Regla (01-11): sólo se muestra lo que el producto ya hace. Nada de
+ * "Próximamente": cuando una función exista, se agrega. Lo que falta está en
+ * `docs/landing-pendientes.md`.
  */
 
 export const SITE_URL = "https://fleter.com.ar";
 
-export type Item = { titulo: string; texto: string; pronto?: boolean };
+export type Item = { titulo: string; texto: string };
 
-export const ANTES_CON: { pregunta: string; hoy: string; con: string; pronto?: boolean }[] = [
+export const ANTES_CON: { pregunta: string; hoy: string; con: string }[] = [
   {
     pregunta: "¿Dónde está el camión?",
     hoy: "Llamás al chofer. Dos veces.",
@@ -19,20 +20,17 @@ export const ANTES_CON: { pregunta: string; hoy: string; con: string; pronto?: b
   {
     pregunta: "¿Se entregó?",
     hoy: "Esperás que el remito vuelva a la oficina.",
-    con: "El chofer confirma la entrega desde el destino, con ubicación y hora, y saca una foto del remito firmado.",
-    pronto: true,
+    con: "El chofer confirma la entrega desde el destino y queda registrada con ubicación y hora.",
   },
   {
     pregunta: "¿Cuánto le debo?",
     hoy: "Sumás la planilla a fin de mes.",
-    con: "Todos los viajes de cada chofer juntos, cada uno con su comprobante, liquidados a tu manera.",
-    pronto: true,
+    con: "Los viajes del mes en un solo lugar, cada uno con su comprobante en PDF.",
   },
   {
     pregunta: "¿Qué hicimos en marzo?",
     hoy: "Buscás en el chat y en tres planillas.",
-    con: "Filtrás tus viajes por fecha, estado o chofer, y los exportás.",
-    pronto: true,
+    con: "Buscás tus viajes por fecha, estado o chofer, en segundos.",
   },
 ];
 
@@ -55,10 +53,9 @@ export const PRODUCTO: (Item & { puntos: string[] })[] = [
     puntos: ["Aviso al instante", "Estados con un toque", "Ubicación y hora en cada entrega"],
   },
   {
-    titulo: "Liquidale a tu flota a tu manera.",
-    texto: "Cada empresa le paga a su flota distinto. A los primeros clientes la liquidación se la armamos con ellos.",
-    puntos: ["Todos los viajes de cada chofer, juntos", "Cada viaje con su comprobante", "Por viaje, quincena, mes o kilómetro"],
-    pronto: true,
+    titulo: "Cada viaje, documentado.",
+    texto: "Al terminar un viaje queda todo guardado: quién lo hizo, cuándo y dónde se entregó.",
+    puntos: ["Comprobante en PDF automático", "Comprobantes agrupados por mes", "Historial completo de cada viaje"],
   },
 ];
 
@@ -69,8 +66,6 @@ export const FUNCIONES: Item[] = [
   { titulo: "Lugares guardados", texto: "Tus depósitos y direcciones frecuentes, a un clic." },
   { titulo: "Estimado contra real", texto: "Distancia, tiempo y llegada: lo planeado contra lo que pasó." },
   { titulo: "Tus choferes y tu equipo", texto: "Choferes con un código de invitación; tu equipo, con sus permisos." },
-  { titulo: "Foto del remito", texto: "El remito firmado queda guardado en el viaje, con ubicación y hora.", pronto: true },
-  { titulo: "Peso y pallets", texto: "La carga de cada viaje, con su peso y cantidad de pallets.", pronto: true },
 ];
 
 export const EMPEZAR: Item[] = [

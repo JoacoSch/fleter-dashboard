@@ -10,7 +10,7 @@
 |---|---|
 | Hero WebGL (three + r3f + drei), video, GSAP, Lenis; ~10 pantallas de scroll secuestrado | HTML estático del servidor, scroll nativo. 7,3 pantallas en escritorio, 10,8 en celular |
 | CTA "Empezar" → `/contacto` en otra pestaña, formulario que no enviaba | CTA "Agendá una charla" → `#contacto` en la misma página; el formulario **envía** |
-| Copy con funciones que no existen | Sólo lo real; lo que viene lleva **Próximamente** (foto del remito, peso y pallets, liquidación, exportar) |
+| Copy con funciones que no existen | **Sólo lo que el producto ya hace.** Nada de "Próximamente" (01-11): foto del remito, peso y pallets, liquidación y exportar no se mencionan |
 | "Métricas" con cifras del producto | "Antes / con Fleter" |
 | `robots.txt` y `sitemap.xml` daban 307 al login | Públicos; `canonical`, OG y JSON-LD (`Organization` + `FAQPage`) |
 
@@ -22,7 +22,8 @@ Se borraron `components/landing/{fx,three,sections,ui}`, `styles/landing/*`,
 
 | Qué | Dónde |
 |---|---|
-| Copy de toda la landing (pasos, funciones, FAQ, equipo, `pronto`) | `lib/landing.ts` |
+| Copy de toda la landing (pasos, funciones, FAQ, equipo) | `lib/landing.ts` |
+| Política de privacidad (Ley 25.326) | `app/(marketing)/privacidad/page.tsx` |
 | Mail, WhatsApp, validación del formulario | `lib/contacto.ts` (+ `__tests__/unit/contacto.test.ts`) |
 | Envío del formulario | `app/api/contacto/route.ts` |
 | Secciones | `components/landing/*.tsx` (sólo `ContactForm` es de cliente) |
@@ -35,14 +36,14 @@ Se borraron `components/landing/{fx,three,sections,ui}`, `styles/landing/*`,
 |---|---|---|
 | `RESEND_API_KEY` | Envío del formulario (API HTTP de Resend, sin dependencia) | `/api/contacto` responde 503 y el formulario ofrece un `mailto:` con los datos ya cargados |
 | `CONTACTO_REMITENTE` | Remitente verificado en Resend, ej. `Fleter <web@fleter.com.ar>` | ídem |
-| `NEXT_PUBLIC_WHATSAPP_NUMERO` | Sólo dígitos con código de país, ej. `5491123456789` | No se muestra ningún botón de WhatsApp |
+| `NEXT_PUBLIC_WHATSAPP_NUMERO` | Sólo dígitos con código de país, ej. `5491123456789`. Muestra el botón del hero, el link del contacto y el botón flotante (sólo celular) | No se muestra ningún botón de WhatsApp |
 
 El mail llega a `contacto@fleter.com.ar` con `reply_to` del visitante. Antispam:
 honeypot (`sitio`) y límites de largo; no hay rate limit.
 
 ## Cómo actualizar el contenido
 
-- **Algo dejó de ser "Próximamente":** sacar `pronto: true` en `lib/landing.ts`.
+- **Salió una función nueva:** agregarla en `lib/landing.ts` (no se anuncian funciones antes de que existan).
 - **Equipo:** completar `EQUIPO` y `EQUIPO_INTRO`; la sección aparece sola.
 - **Precio:** agregar la pregunta "¿Cuánto cuesta?" a `FAQ` cuando D2 lo permita.
 
@@ -64,3 +65,15 @@ honeypot (`sitio`) y límites de largo; no hay rate limit.
   (sin `NEXT_PUBLIC_FIREBASE_*` la landing no carga). Conviene moverlos a los layouts
   de los grupos que los usan.
 - La imagen social (`app/(marketing)/opengraph-image.png`) es la de la v1.
+
+## 01-11 — Ajustes después de comparar con Galo AI
+
+- **Sin "Próximamente":** se sacaron la etiqueta y todo lo que no existe. "Antes / con
+  Fleter" quedó con lo real (confirmación con ubicación y hora, comprobantes del mes,
+  búsqueda por fecha, estado o chofer); la tarjeta de liquidación se cambió por
+  "Cada viaje, documentado"; la grilla de funciones quedó en 6.
+- **Política de privacidad** en `/privacidad` (pública, en el sitemap), con link en el
+  pie y debajo del botón del formulario. **Falta la razón social** del responsable
+  de los datos (hoy dice "Fleter"); revisarla con quien corresponda antes de publicar.
+- **Botón flotante de WhatsApp** en celular (≤ 760 px), sólo con número configurado.
+- Nav y CTA ahora apuntan a `/#…` para funcionar también desde `/privacidad`.

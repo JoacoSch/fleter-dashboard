@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import {
   CONTACT_EMAIL,
@@ -167,6 +168,10 @@ export default function ContactForm() {
       <button type="submit" className="lp-btn lp-btn--lg" disabled={enviando}>
         {enviando ? "Enviando…" : "Quiero una charla"}
       </button>
+
+      <p className="lp-form__legal">
+        Usamos tus datos sólo para contactarte. <Link href="/privacidad">Política de privacidad</Link>.
+      </p>
 
       {estado.tipo === "fallo" && (
         <p className="lp-notice" role="alert">

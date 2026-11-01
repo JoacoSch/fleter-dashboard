@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CONTACT_EMAIL } from "@/lib/contacto";
 import { ANTES_CON, EMPEZAR, EQUIPO, EQUIPO_INTRO, FAQ, FUNCIONES, PASOS, PRODUCTO } from "@/lib/landing";
-import { CtaCharla, Encabezado, Pronto, Wordmark } from "./ui";
+import { CtaCharla, Encabezado, Wordmark } from "./ui";
 
 export function AntesCon() {
   return (
@@ -24,9 +24,7 @@ export function AntesCon() {
               <span role="cell" className="lp-antes__hoy">
                 {f.hoy}
               </span>
-              <span role="cell">
-                {f.con} {f.pronto && <Pronto />}
-              </span>
+              <span role="cell">{f.con}</span>
             </div>
           ))}
         </div>
@@ -62,9 +60,7 @@ export function Producto() {
         <div className="lp-producto">
           {PRODUCTO.map((p) => (
             <article key={p.titulo} className="lp-card">
-              <h3>
-                {p.titulo} {p.pronto && <Pronto />}
-              </h3>
+              <h3>{p.titulo}</h3>
               <p>{p.texto}</p>
               <ul className="lp-checks">
                 {p.puntos.map((x) => (
@@ -79,9 +75,7 @@ export function Producto() {
         <ul className="lp-funciones">
           {FUNCIONES.map((f) => (
             <li key={f.titulo}>
-              <strong>
-                {f.titulo} {f.pronto && <Pronto />}
-              </strong>
+              <strong>{f.titulo}</strong>
               <span>{f.texto}</span>
             </li>
           ))}
@@ -175,6 +169,7 @@ export function Footer() {
         <Wordmark />
         <nav aria-label="Pie de página">
           <Link href="/login">Acceder</Link>
+          <Link href="/privacidad">Privacidad</Link>
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </nav>
         <span className="lp-micro">© {new Date().getFullYear()} Fleter</span>

@@ -41,7 +41,7 @@ test("la landing es pública, su CTA baja al formulario y lleva al login", async
   const charla = page.getByRole("link", { name: "Agendá una charla" });
   await expect(charla).toHaveCount(3);
   for (const link of await charla.all()) {
-    await expect(link).toHaveAttribute("href", "#contacto");
+    await expect(link).toHaveAttribute("href", "/#contacto");
     await expect(link).not.toHaveAttribute("target", "_blank");
   }
   await expect(page.getByRole("button", { name: "Quiero una charla" })).toBeVisible();

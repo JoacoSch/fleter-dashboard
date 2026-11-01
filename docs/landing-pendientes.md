@@ -28,3 +28,10 @@
 | 9 | **Número de WhatsApp** comercial → `NEXT_PUBLIC_WHATSAPP_NUMERO`. Sin él no se muestra el botón. | Negocio |
 | 10 | **Equipo**: nombres, roles, fotos y una línea sobre por qué arman Fleter → `EQUIPO` en `lib/landing.ts`. Vacío, la sección no aparece. | Equipo |
 | 11 | **Modelo de precio** para el FAQ "¿Cuánto cuesta?" (aunque sea sin cifras). Hoy la pregunta no está. | Negocio (`OPEN.md` → D2, D4) |
+
+## 01-11
+
+- La landing ya no promete nada de las tablas de arriba: los puntos 1 a 4 se agregan
+  a la landing recién cuando existan.
+- Plazo real de implementación (días) para "Empezar es simple": lo define el equipo.
+- Razón social del responsable de los datos para `/privacidad`.
