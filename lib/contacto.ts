@@ -5,14 +5,39 @@
 export const CONTACT_EMAIL = "contacto@fleter.com.ar";
 
 /**
- * WhatsApp comercial, sólo dígitos con código de país (ej. `5491123456789`).
- * Sin configurar, la landing no muestra ningún botón de WhatsApp.
+ * WhatsApp comercial, sólo dígitos con código de país. `NEXT_PUBLIC_WHATSAPP_NUMERO`
+ * lo reemplaza sin tocar código.
  */
-export const WHATSAPP_NUMERO = (process.env.NEXT_PUBLIC_WHATSAPP_NUMERO ?? "").replace(/\D/g, "");
+export const WHATSAPP_NUMERO = (process.env.NEXT_PUBLIC_WHATSAPP_NUMERO || "5491130242129").replace(/\D/g, "");
 
-export function whatsappHref(texto = "Hola, quiero saber más sobre Fleter."): string | null {
+/** Para mostrar: `+54 9 11 3024-2129`. */
+export function whatsappVisible(numero = WHATSAPP_NUMERO): string {
+  const m = numero.match(/^549(11)(\d{4})(\d{4})$/);
+  return m ? `+54 9 ${m[1]} ${m[2]}-${m[3]}` : `+${numero}`;
+}
+
+export function whatsappHref(texto = "Hola Fleter, quiero saber más."): string | null {
   if (!WHATSAPP_NUMERO) return null;
   return `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(texto)}`;
+}
+
+/**
+ * Tarjeta de contacto (vCard 3.0) para que el visitante agende a Fleter con un toque.
+ * La sirve `app/fleter.vcf/route.ts`.
+ */
+export function vcardFleter(): string {
+  return [
+    "BEGIN:VCARD",
+    "VERSION:3.0",
+    "N:;Fleter;;;",
+    "FN:Fleter",
+    "ORG:Fleter",
+    ...(WHATSAPP_NUMERO ? [`TEL;TYPE=CELL,VOICE:+${WHATSAPP_NUMERO}`] : []),
+    `EMAIL;TYPE=WORK:${CONTACT_EMAIL}`,
+    "URL:https://fleter.com.ar",
+    "END:VCARD",
+    "",
+  ].join("\r\n");
 }
 
 export const RANGOS_CHOFERES = ["1 a 3", "4 a 10", "11 a 30", "Más de 30"] as const;

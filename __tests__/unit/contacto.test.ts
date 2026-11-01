@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { validarContacto, textoContacto, mailtoContacto, CONTACT_EMAIL } from "@/lib/contacto";
+import {
+  validarContacto,
+  textoContacto,
+  mailtoContacto,
+  whatsappHref,
+  whatsappVisible,
+  vcardFleter,
+  CONTACT_EMAIL,
+} from "@/lib/contacto";
 
 const valido = {
   nombre: " Ana Pérez ",
@@ -59,5 +67,27 @@ describe("textoContacto y mailtoContacto", () => {
     const href = mailtoContacto(r.data);
     expect(href.startsWith(`mailto:${CONTACT_EMAIL}?subject=`)).toBe(true);
     expect(decodeURIComponent(href)).toContain("Metalúrgica Sur");
+  });
+});
+
+describe("WhatsApp y tarjeta de contacto", () => {
+  it("muestra el número en formato argentino", () => {
+    expect(whatsappVisible("5491130242129")).toBe("+54 9 11 3024-2129");
+    expect(whatsappVisible("59899123456")).toBe("+59899123456");
+  });
+
+  it("el link de WhatsApp abre el chat con un saludo a Fleter", () => {
+    const href = whatsappHref();
+    expect(href).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);
+    expect(decodeURIComponent(href!)).toContain("Hola Fleter");
+  });
+
+  it("la vCard agenda a Fleter con su WhatsApp y su mail", () => {
+    const v = vcardFleter();
+    expect(v.startsWith("BEGIN:VCARD\r\nVERSION:3.0\r\n")).toBe(true);
+    expect(v).toContain("FN:Fleter\r\n");
+    expect(v).toMatch(/TEL;TYPE=CELL,VOICE:\+549\d+\r\n/);
+    expect(v).toContain(`EMAIL;TYPE=WORK:${CONTACT_EMAIL}`);
+    expect(v.trimEnd().endsWith("END:VCARD")).toBe(true);
   });
 });

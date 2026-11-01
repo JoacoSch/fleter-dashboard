@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, whatsappHref } from "@/lib/contacto";
+import { CONTACT_EMAIL, whatsappHref, whatsappVisible } from "@/lib/contacto";
 import ContactForm from "./ContactForm";
 
 export default function Contacto() {
@@ -16,8 +16,9 @@ export default function Contacto() {
           <ul className="lp-contacto__canales">
             {wa && (
               <li>
+                WhatsApp:{" "}
                 <a className="lp-link" href={wa} target="_blank" rel="noopener noreferrer">
-                  Escribinos por WhatsApp
+                  {whatsappVisible()}
                 </a>
               </li>
             )}
@@ -25,6 +26,12 @@ export default function Contacto() {
               O por mail:{" "}
               <a className="lp-link" href={`mailto:${CONTACT_EMAIL}`}>
                 {CONTACT_EMAIL}
+              </a>
+            </li>
+            <li>
+              {/* Un <a> común: es un archivo, no una página que Next deba prefetchear. */}
+              <a className="lp-link" href="/fleter.vcf" download="Fleter.vcf">
+                Agendá a Fleter en tus contactos
               </a>
             </li>
           </ul>

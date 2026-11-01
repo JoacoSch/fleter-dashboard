@@ -36,7 +36,7 @@ Se borraron `components/landing/{fx,three,sections,ui}`, `styles/landing/*`,
 |---|---|---|
 | `RESEND_API_KEY` | Envío del formulario (API HTTP de Resend, sin dependencia) | `/api/contacto` responde 503 y el formulario ofrece un `mailto:` con los datos ya cargados |
 | `CONTACTO_REMITENTE` | Remitente verificado en Resend, ej. `Fleter <web@fleter.com.ar>` | ídem |
-| `NEXT_PUBLIC_WHATSAPP_NUMERO` | Sólo dígitos con código de país, ej. `5491123456789`. Muestra el botón del hero, el link del contacto y el botón flotante (sólo celular) | No se muestra ningún botón de WhatsApp |
+| `NEXT_PUBLIC_WHATSAPP_NUMERO` | Opcional: reemplaza el número comercial, sólo dígitos con código de país | Usa el de `lib/contacto.ts`: **+54 9 11 3024-2129** (01-11) |
 
 El mail llega a `contacto@fleter.com.ar` con `reply_to` del visitante. Antispam:
 honeypot (`sitio`) y límites de largo; no hay rate limit.
@@ -82,3 +82,8 @@ honeypot (`sitio`) y límites de largo; no hay rate limit.
   trabajar para varias PyMEs), no empresas con camiones y choferes en relación de
   dependencia. Cambió la etiqueta del hero, "Charla", la pregunta de liquidación del
   FAQ y el campo del formulario ("¿Con cuántos fleteros trabajás?").
+- **WhatsApp comercial +54 9 11 3024-2129** cargado como default en `lib/contacto.ts`;
+  el chat abre con "Hola Fleter, quiero saber más." **Agendar:** `/fleter.vcf`
+  (`app/fleter.vcf/route.ts`) entrega una vCard "Fleter" con WhatsApp y mail; el link
+  "Agendá a Fleter en tus contactos" está en la sección de contacto. Una web no puede
+  agendar sola: el celular muestra "Crear contacto" y la persona confirma.

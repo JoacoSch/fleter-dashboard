@@ -7,6 +7,7 @@ const PUBLIC_PATHS = new Set([
   "/robots.txt",
   "/sitemap.xml",
   "/privacidad",
+  "/fleter.vcf", // tarjeta de contacto de la landing
   "/login",
   "/registro",
   "/registro/conductor",
