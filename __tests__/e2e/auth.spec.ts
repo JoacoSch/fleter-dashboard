@@ -37,9 +37,9 @@ test("la landing es pública, su CTA baja al formulario y lleva al login", async
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("choferes");
 
-  // Un solo CTA primario, en tres lugares, que baja al formulario de la misma página.
+  // Un solo CTA primario (nav, hero, primeros clientes y cierre) que baja al formulario.
   const charla = page.getByRole("link", { name: "Agendá una charla" });
-  await expect(charla).toHaveCount(3);
+  await expect(charla).toHaveCount(4);
   for (const link of await charla.all()) {
     await expect(link).toHaveAttribute("href", "/#contacto");
     await expect(link).not.toHaveAttribute("target", "_blank");

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CONTACT_EMAIL } from "@/lib/contacto";
-import { ANTES_CON, EMPEZAR, EQUIPO, EQUIPO_INTRO, FAQ, FUNCIONES, PASOS, PRODUCTO } from "@/lib/landing";
+import { ANTES_CON, EMPEZAR, EQUIPO, EQUIPO_INTRO, FAQ, FUNCIONES, PASOS, PRODUCTO, PROGRAMA } from "@/lib/landing";
 import { CtaCharla, Encabezado, Wordmark } from "./ui";
 
 export function AntesCon() {
@@ -99,6 +99,31 @@ export function Empezar() {
             </li>
           ))}
         </ol>
+      </div>
+    </section>
+  );
+}
+
+export function Programa() {
+  return (
+    <section className="lp-sec" id="primeros-clientes" aria-labelledby="programa-titulo">
+      <div className="lp-wrap">
+        <div className="lp-programa">
+          <p className="lp-eyebrow">Primera versión</p>
+          <h2 className="lp-h2" id="programa-titulo">
+            Buscamos {PROGRAMA.cupos} empresas para probarla con nosotros.
+          </h2>
+          <ul className="lp-programa__puntos">
+            {PROGRAMA.puntos.map((p) => (
+              <li key={p.titulo}>
+                <strong>{p.titulo}.</strong> <span>{p.texto}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="lp-programa__trato">{PROGRAMA.aCambio}</p>
+          <p className="lp-micro">{PROGRAMA.despues}</p>
+          <CtaCharla grande />
+        </div>
       </div>
     </section>
   );

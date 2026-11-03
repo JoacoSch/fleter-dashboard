@@ -75,13 +75,33 @@ export const EMPEZAR: Item[] = [
   { titulo: "Primer viaje", texto: "Y el papel no vuelve más." },
 ];
 
+/**
+ * Programa de primeros clientes (03-11): primera versión, 10 empresas, 2 meses
+ * gratis a cambio de feedback. Si cambian los cupos o los meses, se cambian acá.
+ */
+export const PROGRAMA = {
+  cupos: 10,
+  mesesGratis: 2,
+  puntos: [
+    { titulo: "Gratis los primeros 2 meses", texto: "Usás Fleter en tus viajes reales sin pagar nada." },
+    {
+      titulo: "Directo con el equipo",
+      texto: "Lo configuramos juntos y te armamos la liquidación de tus fleteros.",
+    },
+    { titulo: "Definís lo que viene", texto: "Lo que nos pidan los primeros clientes es lo próximo que construimos." },
+  ],
+  aCambio: "A cambio: usarlo en tu día a día y una charla corta cada 15 días para contarnos qué funciona y qué no.",
+  despues:
+    "Después de los 2 meses, si te sirve, seguís con un precio especial para los primeros clientes. Si no, lo dejás, sin costo.",
+};
+
 /** Vacío = la sección "Quiénes somos" no se muestra. */
 export const EQUIPO: { nombre: string; rol: string; linea: string; foto?: string }[] = [];
 export const EQUIPO_INTRO = "";
 
 /**
- * Preguntas frecuentes. "¿Cuánto cuesta?" no va hasta que el modelo de precio
- * esté definido (`OPEN.md` → D2).
+ * Preguntas frecuentes. "¿Cuánto cuesta?" habla del programa de primeros clientes,
+ * sin cifras: el precio sigue abierto (`OPEN.md` → D2).
  */
 export const FAQ: { pregunta: string; respuesta: string }[] = [
   {
@@ -105,5 +125,10 @@ export const FAQ: { pregunta: string; respuesta: string }[] = [
   {
     pregunta: "¿Puedo seguir usando remitos de papel?",
     respuesta: "Sí. El remito sigue siendo el respaldo de cada entrega, y cada viaje termina con su comprobante en PDF.",
+  },
+  {
+    pregunta: "¿Cuánto cuesta?",
+    respuesta:
+      "Fleter está en su primera versión y las primeras 10 empresas lo usan gratis los primeros 2 meses. Después, si les sirve, siguen con un precio especial para los primeros clientes; si no, lo dejan, sin costo.",
   },
 ];

@@ -73,7 +73,9 @@ export default function Hero() {
             <CtaCharla grande />
             <CtaWhatsapp />
           </div>
-          <p className="lp-micro">Sin compromiso. Una charla para ver si Fleter encaja en tu operación.</p>
+          <p className="lp-micro">
+            Primera versión: las primeras 10 empresas lo usan <strong>gratis 2 meses</strong>.
+          </p>
         </div>
         <PanelMock />
       </div>

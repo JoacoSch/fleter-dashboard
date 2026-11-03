@@ -1,5 +1,5 @@
 import Hero from "@/components/landing/Hero";
-import { AntesCon, ComoFunciona, Empezar, Equipo, Faq, Footer, Producto } from "@/components/landing/Secciones";
+import { AntesCon, ComoFunciona, Empezar, Equipo, Faq, Footer, Producto, Programa } from "@/components/landing/Secciones";
 import Contacto from "@/components/landing/Contacto";
 import { CONTACT_EMAIL } from "@/lib/contacto";
 import { FAQ, SITE_URL } from "@/lib/landing";
@@ -35,6 +35,7 @@ export default function LandingPage() {
       <ComoFunciona />
       <Producto />
       <Empezar />
+      <Programa />
       <Equipo />
       <Faq />
       <Contacto />

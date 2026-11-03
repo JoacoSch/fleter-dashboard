@@ -317,3 +317,18 @@ html:has(.lp) { scroll-behavior: smooth; scroll-padding-top: calc(var(--lp-nav-h
 .lp .lp-doc ul { list-style: disc; padding-left: 22px; display: grid; gap: 6px; }
 .lp-doc a { text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 760px) { .lp-footer__row { padding-bottom: calc(96px + env(safe-area-inset-bottom)); } }
+
+/* ── Programa de primeros clientes ──────────────── */
+.lp-programa {
+  display: grid; gap: 20px; justify-items: start;
+  border: 1px solid rgba(232, 93, 42, 0.5); border-radius: 18px;
+  background: linear-gradient(180deg, rgba(232, 93, 42, 0.08), transparent 70%), var(--lp-panel);
+  padding: clamp(28px, 5vw, 56px);
+}
+.lp-programa .lp-h2 { max-width: 22ch; }
+.lp .lp-programa__puntos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; width: 100%; margin-top: 8px; }
+.lp-programa__puntos li { display: grid; gap: 6px; align-content: start; padding-top: 16px; border-top: 2px solid var(--lp-orange); }
+.lp-programa__puntos span { color: var(--lp-fg-2); }
+.lp-programa__trato { color: var(--lp-fg-2); max-width: 60ch; }
+.lp-hero .lp-micro strong { color: var(--lp-orange-hi); font-weight: 700; }
+@media (max-width: 860px) { .lp .lp-programa__puntos { grid-template-columns: 1fr; } }

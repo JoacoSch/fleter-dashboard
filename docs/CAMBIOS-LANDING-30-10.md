@@ -87,3 +87,14 @@ honeypot (`sitio`) y límites de largo; no hay rate limit.
   (`app/fleter.vcf/route.ts`) entrega una vCard "Fleter" con WhatsApp y mail; el link
   "Agendá a Fleter en tus contactos" está en la sección de contacto. Una web no puede
   agendar sola: el celular muestra "Crear contacto" y la persona confirma.
+
+## 03-11 — Programa de primeros clientes
+
+- Fleter se presenta como **primera versión**: se buscan **10 empresas** que la
+  prueben, **gratis los primeros 2 meses**, a cambio de usarla en viajes reales y una
+  charla cada 15 días. Después: precio especial para los primeros clientes, o lo
+  dejan sin costo. Sin cifras (D2 sigue abierta).
+- Sección nueva `Programa` (`#primeros-clientes`, entre "Empezar" y FAQ), línea en el
+  hero y pregunta "¿Cuánto cuesta?" en el FAQ. Cupos, meses y textos en `PROGRAMA`
+  de `lib/landing.ts`.
+- El CTA "Agendá una charla" ahora aparece 4 veces; el e2e se actualizó.
