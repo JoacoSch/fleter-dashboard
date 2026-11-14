@@ -16,6 +16,7 @@ import type {
   TipoInvitacion,
 } from "@/lib/types-pyme";
 import Aviso from "@/components/Aviso";
+import Select from "@/components/Select";
 
 const msg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
@@ -32,7 +33,7 @@ export default function EquipoPage() {
   const [cargando, setCargando] = useState(true);
 
   const [editando, setEditando] = useState(false);
-  const [draft, setDraft] = useState({ nombre: "", cuit: "", razon_social: "", direccion: "" });
+  const [draft, setDraft] = useState({ nombre: "", cuit: "", razon_social: "", direccion: "", factura_a: 0 });
   const [guardando, setGuardando] = useState(false);
 
   const [codigo, setCodigo] = useState<InvitacionCreada | null>(null);
@@ -91,6 +92,7 @@ export default function EquipoPage() {
       cuit: org.cuit,
       razon_social: org.razon_social ?? "",
       direccion: org.direccion ?? "",
+      factura_a: org.factura_a_por_defecto ? 1 : 0,
     });
     setEditando(true);
   }
@@ -106,6 +108,7 @@ export default function EquipoPage() {
         cuit: draft.cuit,
         razon_social: draft.razon_social.trim() || null,
         direccion: draft.direccion.trim() || null,
+        factura_a_por_defecto: draft.factura_a === 1,
       });
       setOrg(actualizada);
       setEditando(false);
@@ -199,6 +202,18 @@ export default function EquipoPage() {
                     <label className="metric__label" htmlFor="o-dir">Dirección</label>
                     <input id="o-dir" className="input" value={draft.direccion} onChange={(e) => setDraft((d) => ({ ...d, direccion: e.target.value }))} />
                   </div>
+                  <div className="field">
+                    <label className="metric__label" htmlFor="o-factura">Factura por defecto</label>
+                    <Select
+                      id="o-factura"
+                      value={draft.factura_a}
+                      onChange={(n) => setDraft((d) => ({ ...d, factura_a: n }))}
+                      opciones={[
+                        { value: 0, label: "Sin factura A" },
+                        { value: 1, label: "Con factura A", detalle: "+ IVA 21 %" },
+                      ]}
+                    />
+                  </div>
                 </div>
                 <div className="cluster" style={{ marginTop: 16 }}>
                   <button type="submit" className="btn btn--primary" disabled={guardando}>
@@ -215,6 +230,7 @@ export default function EquipoPage() {
                 <Dato label="CUIT" value={formatCuit(org.cuit)} />
                 <Dato label="Razón social" value={org.razon_social} />
                 <Dato label="Dirección" value={org.direccion} />
+                <Dato label="Factura por defecto" value={org.factura_a_por_defecto ? "Con factura A" : "Sin factura A"} />
               </div>
             )}
             {org.estado === "SUSPENDIDA" && (

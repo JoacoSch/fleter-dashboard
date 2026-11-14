@@ -1,7 +1,12 @@
 import type {
   Chofer,
+  DatosDeclarados,
+  DesglosePrecioV2,
   EdicionViajePyme,
+  EstimarPrecioBody,
   NuevoViajePyme,
+  PrecioPagado,
+  PrecioPagadoBody,
   InvitacionPendiente,
   Lugar,
   LugarNuevo,
@@ -57,6 +62,65 @@ const LUGARES: Lugar[] = [
 ];
 
 const SERIES: Serie[] = [];
+
+const PRECIOS_PAGADOS = new Map<number, PrecioPagado>();
+
+/**
+ * Desglose v2 **de mentira**, sólo para MOCK: números fijos por servicio con la forma del contrato.
+ * No replica la fórmula del backend (la web no calcula precios).
+ */
+function desgloseMock(d: DatosDeclarados, nParadas: number, escalera = false): DesglosePrecioV2 {
+  const servicio = d.tipo_servicio ?? "LIVIANO";
+  const ayudantes = servicio === "EQUIPO" ? 2 : d.ayudantes ?? 0;
+  const tiempo_base = servicio === "CAMION" ? 160000 : servicio === "EQUIPO" ? 120000 : 84000;
+  const costo_ayudantes = ayudantes * 24000;
+  const tiempo = tiempo_base + costo_ayudantes;
+  const recargo_escalera = escalera ? Math.round(tiempo * 0.25) : 0;
+  const paradas_extra = Math.max(0, nParadas - 2);
+  const monto_paradas_extra = paradas_extra * 25000;
+  const subtotal = tiempo + recargo_escalera + monto_paradas_extra;
+  const iva = d.factura_a ? Math.round(subtotal * 0.21) : 0;
+  const peajes = d.peajes_estimados ?? 0;
+  const crudo = subtotal + iva + peajes;
+  const total = Math.round(crudo / 1000) * 1000;
+  return {
+    version: 2, servicio, horas: 0.7, horas_facturables: 2, tiempo_base, ayudantes, costo_ayudantes, tiempo,
+    km_ida: 4.32, distancia: 19440, regimen: "TIEMPO", precio_base: tiempo, recargo_provincia: 0, recargo_escalera,
+    paradas_extra, monto_paradas_extra, subtotal_sin_iva: subtotal, factura_a: !!d.factura_a, iva, peajes,
+    fuente_peajes: d.peajes_estimados != null ? "PYME" : "NINGUNA", ajuste_redondeo: total - crudo, total,
+    bajo: Math.round((total * 0.8) / 1000) * 1000, alto: Math.round((total * 1.3) / 1000) * 1000,
+  };
+}
+
+const DECLARADOS: (keyof DatosDeclarados)[] = [
+  "tipo_servicio", "ayudantes", "factura_a", "peajes_estimados", "tipo_carga", "bultos", "peso_kg", "volumen_m3", "pallets", "valor_declarado",
+];
+const declarados = (b: DatosDeclarados): DatosDeclarados =>
+  Object.fromEntries(DECLARADOS.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
+
+/** Como el backend: motivo y descripción obligatorios, 1 a 120 y 1 a 500. */
+function validarTextos(b: { motivo?: unknown; descripcion?: unknown }, parcial = false) {
+  for (const [campo, max, art] of [["motivo", 120, "o"], ["descripcion", 500, "a"]] as const) {
+    const v = b[campo];
+    if (v === undefined && parcial) continue;
+    if (v === undefined) throw err(`${campo} es requerid${art}`, 400);
+    if (typeof v !== "string") throw err(`${campo} debe ser texto`, 400);
+    if (!v.trim()) throw err(`${campo} no puede estar vaci${art}`, 400);
+    if (v.trim().length > max) throw err(`${campo} puede tener como máximo ${max} caracteres`, 400);
+  }
+}
+
+/** Precio v2 de un viaje (mock): copia el desglose a las columnas. */
+function conPrecioV2(v: ViajePyme): ViajePyme {
+  const d = desgloseMock(v, v.paradas.length, v.paradas.some((p) => p.acceso === "ESCALERA"));
+  v.version_precio = 2;
+  v.precio_estimado = d.total;
+  v.precio_estimado_min = d.bajo;
+  v.precio_estimado_max = d.alto;
+  v.precio_estimado_desglose = d;
+  v.fuente_peajes = d.fuente_peajes;
+  return v;
+}
 
 const hace = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 
@@ -118,9 +182,10 @@ function viajeBase(id: number, estado: ViajePyme["estado"], horas: number, extra
     estado,
     zona: "CABA",
     fecha_programada: fechaProg,
-    descripcion: null,
-    precio_estimado: 18500,
-    precio_real: estado === "FINALIZADO" ? 19200 : null,
+    motivo: "Reposición de stock en sucursal Palermo",
+    descripcion: "Portón azul, tocar timbre. Preguntar por Laura.",
+    precio_estimado: 84000,
+    precio_real: estado === "FINALIZADO" ? 108000 : null,
     metodo_cobro: "CALCULO_PLATAFORMA",
     fecha_confirmacion: null,
     fecha_rechazo: estado === "RECHAZADO" ? hace(2) : null,
@@ -139,7 +204,12 @@ function viajeBase(id: number, estado: ViajePyme["estado"], horas: number, extra
       : null,
     vehiculo: null,
     historial_estados: [{ id_historial: id * 100, id_viaje: id, estado: "ASIGNADO", fecha: hace(24), id_usuario: 1, origen: "CLIENTE" }],
-    condiciones_requeridas: [],
+    tipo_servicio: "LIVIANO",
+    ayudantes: 0,
+    factura_a: false,
+    cerrado_por: estado === "FINALIZADO" ? "CHOFER" : null,
+    precio_pagado: null,
+    precio_pagado_pendiente: estado === "FINALIZADO",
     duracion_estimada: 75,
     duracion_real: estado === "FINALIZADO" ? 86 : null,
     estimado: { manejo_horas: 0.25, peon_horas: 1, total_horas: 1.25, distancia_km: 4.3 },
@@ -162,6 +232,8 @@ const VIAJES: ViajePyme[] = [
   viajeBase(507, "VENCIDO", -40),
 ];
 for (const v of VIAJES) {
+  conPrecioV2(v);
+  if (v.estado === "FINALIZADO") v.precio_medido_desglose = { ...(v.precio_estimado_desglose as DesglosePrecioV2), total: v.precio_real!, entradas: { fuente_km: "GPS" } };
   if (v.vehiculo === null && v.id_vehiculo) {
     const veh = CHOFERES[0].vehiculos[0];
     v.vehiculo = { id_vehiculo: veh.id_vehiculo, patente: veh.patente, marca: veh.marca, modelo: veh.modelo, anio: veh.anio, color: veh.color, tipo_vehiculo: veh.tipo_vehiculo };
@@ -169,6 +241,21 @@ for (const v of VIAJES) {
   if (v.estado !== "ASIGNADO") {
     v.historial_estados.push({ id_historial: v.id_viaje * 100 + 1, id_viaje: v.id_viaje, estado: v.estado, fecha: hace(2), id_usuario: null, origen: "SISTEMA" });
   }
+}
+
+{
+  const v = VIAJES.find((x) => x.id_viaje === 503)!;
+  v.estado = "DESCARGANDO";
+  const [p1, p2] = v.paradas;
+  Object.assign(p1, { estado: "ENTREGADO", llegada_real: hace(1), salida_real: hace(0.6), origen_salida: "CHOFER", peon_medido: true });
+  Object.assign(p2, { llegada_real: hace(0.3), salida_detectada: hace(0.05), acceso: "ESCALERA", pisos: 2, operacion: "DESCARGA" });
+  v.ayudantes = 1;
+  conPrecioV2(v);
+  v.cierre = {
+    cerrado_por: null, incompleto: false, cierre_manual_desde: hace(0.05), cierre_manual_habilitado: true,
+    motivo_habilitacion: "GPS", hora_prevista_fin: plus(hace(0.3), PEON_MIN), salida_detectada: hace(0.05),
+    cierre_automatico_en: new Date(new Date().setHours(23, 59, 59, 0)).toISOString(), fecha_corte_precio: null,
+  };
 }
 
 const GRUPOS: Record<string, ViajePyme["estado"][]> = {
@@ -362,6 +449,7 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
     const b = body as SerieNueva;
     const ch = CHOFERES.find((c) => c.id_conductor === b.id_conductor);
     if (!ch) throw err("El chofer no esta vinculado a esta PyME", 400);
+    validarTextos(b);
     const { fechas, ajustadas } = fechasDeSerie(b);
     const ahora = Date.now();
     const salteadas: { fecha: string; fecha_programada: string; motivo: "PASADA" }[] = [];
@@ -383,7 +471,7 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
       hora: b.hora, zona_horaria: "America/Argentina/Buenos_Aires",
       fecha_desde: b.fecha_desde, fecha_hasta: b.fecha_hasta ?? fechaAR(new Date(new Date(`${b.fecha_desde}T12:00:00Z`).getTime() + 30 * 86400_000)),
       paradas: plantilla.map((x) => ({ orden: x.orden, lat: x.latitud, lng: x.longitud, direccion: x.direccion, id_lugar: x.id_lugar ?? null, lugar: x.lugar ?? null })),
-      condiciones_requeridas: b.condiciones_requeridas, descripcion: b.descripcion ?? null,
+      motivo: b.motivo.trim(), descripcion: b.descripcion.trim(), ...declarados(b),
       estado: "ACTIVA", fecha_baja: null, creado_en: new Date().toISOString(), actualizado_en: new Date().toISOString(),
     };
     SERIES.push(serie);
@@ -393,12 +481,14 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
         id_conductor: ch.id_conductor,
         conductor: { id_conductor: ch.id_conductor, id_usuario: ch.id_usuario, nombre: ch.nombre, apellido: ch.apellido, telefono: ch.telefono },
         fecha_programada: fp,
-        descripcion: b.descripcion ?? null,
-        condiciones_requeridas: b.condiciones_requeridas,
+        motivo: b.motivo.trim(),
+        descripcion: b.descripcion.trim(),
+        ...declarados(b),
         paradas: paradasDelBody(id, fp, b.paradas),
         id_serie,
       });
       v.estimado = tiemposViaje(v.paradas);
+      conPrecioV2(v);
       VIAJES.push(v);
       return v;
     });
@@ -428,18 +518,44 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
     const b = body as NuevoViajePyme;
     const ch = CHOFERES.find((c) => c.id_conductor === b.id_conductor);
     if (!ch) throw err("El chofer no esta vinculado a esta PyME", 400);
+    validarTextos(b);
     const id = 500 + VIAJES.length + 1;
     const v = viajeBase(id, "ASIGNADO", 0, {
       id_conductor: ch.id_conductor,
       conductor: { id_conductor: ch.id_conductor, id_usuario: ch.id_usuario, nombre: ch.nombre, apellido: ch.apellido, telefono: ch.telefono },
       fecha_programada: b.fecha_programada,
-      descripcion: b.descripcion ?? null,
-      condiciones_requeridas: b.condiciones_requeridas,
+      motivo: b.motivo.trim(),
+      descripcion: b.descripcion.trim(),
+      ...declarados(b),
       paradas: paradasDelBody(id, b.fecha_programada, b.paradas),
     });
     v.estimado = tiemposViaje(v.paradas);
+    conPrecioV2(v);
     VIAJES.push(v);
     return v;
+  }
+  if (p === "/api/organizaciones/1/viajes/estimar-precio" && method === "POST") {
+    const b = body as EstimarPrecioBody;
+    const d = desgloseMock(b, b.paradas.length, b.paradas.some((x) => x.acceso === "ESCALERA"));
+    return {
+      version_precio: 2, zona: "CABA", total: d.total, bajo: d.bajo, alto: d.alto, desglose: d,
+      peajes: { pyme: b.peajes_estimados ?? null, google: null, google_ida: null, usados: d.peajes, fuente: d.fuente_peajes, incompleto: null, error: false },
+      estimado: tiemposViaje(paradasDelBody(0, b.fecha_programada ?? new Date().toISOString(), b.paradas)),
+    };
+  }
+  if (p === "/api/organizaciones/1/viajes/precio-pagado/pendientes") {
+    const vs = VIAJES.filter((v) => v.estado === "FINALIZADO" && !PRECIOS_PAGADOS.has(v.id_viaje));
+    return {
+      total: vs.length, page: 1, limit: 50,
+      viajes: vs.map((v) => ({
+        id_viaje: v.id_viaje, fecha_programada: v.fecha_programada, fecha_fin: v.fecha_programada,
+        editable_hasta: plus(v.fecha_programada, 30 * 24 * 60), motivo: v.motivo ?? null,
+        origen: v.paradas[0]?.direccion ?? null, destino: v.paradas[v.paradas.length - 1]?.direccion ?? null,
+        cantidad_paradas: v.paradas.length, version_precio: v.version_precio ?? null, precio_estimado: v.precio_estimado ?? null,
+        rango: v.precio_estimado_min != null ? { bajo: v.precio_estimado_min, alto: v.precio_estimado_max! } : null,
+        precio_real: v.precio_real ?? null,
+      })),
+    };
   }
   const vi = p.match(/^\/api\/organizaciones\/1\/viajes\/(\d+)(\/\w+(-\w+)?)?$/);
   if (vi) {
@@ -460,9 +576,13 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
         throw err(`Solo se puede editar un viaje ASIGNADO o CONFIRMADO; este esta en estado ${v.estado}`, 400);
       }
       const b = body as EdicionViajePyme;
+      validarTextos(b, true);
+      // Estado resultante: el viaje tiene que quedar con motivo y descripción.
+      if (b.motivo === undefined && !v.motivo) throw err("El viaje no tiene motivo: completalo para poder editarlo", 400);
       if (b.fecha_programada) v.fecha_programada = b.fecha_programada;
-      if (b.descripcion !== undefined) v.descripcion = b.descripcion;
-      if (b.condiciones_requeridas) v.condiciones_requeridas = b.condiciones_requeridas;
+      if (b.motivo !== undefined) v.motivo = b.motivo.trim();
+      if (b.descripcion !== undefined) v.descripcion = b.descripcion.trim();
+      Object.assign(v, declarados(b));
       if (b.paradas || b.fecha_programada) {
         const actuales: ParadaNueva[] = v.paradas.map((x) =>
           x.id_lugar ? { id_lugar: x.id_lugar } : { lat: x.latitud, lng: x.longitud, direccion: x.direccion ?? undefined }
@@ -470,6 +590,7 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
         v.paradas = paradasDelBody(v.id_viaje, v.fecha_programada, b.paradas ?? actuales);
         v.estimado = tiemposViaje(v.paradas);
       }
+      conPrecioV2(v);
       if (v.estado === "CONFIRMADO") volverAAsignado();
       return v;
     }
@@ -495,13 +616,56 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
       return { mensaje: "Viaje cancelado", id_viaje: v.id_viaje, estado: "CANCELADO", causa_cancelacion: "ORGANIZACION" };
     }
     if (sub === "/costo-acumulado") {
+      return { precio_acumulado: v.precio_estimado ?? 0, version_precio: 2, desglose: v.precio_estimado_desglose ?? null };
+    }
+    if (sub === "/finalizar" && method === "POST") {
+      if (v.estado === "FINALIZADO") throw err(`El viaje ya fue cerrado ${v.cerrado_por === "ORGANIZACION" ? "por la empresa" : v.cerrado_por === "AUTOMATICO" ? "automaticamente" : "por el chofer"}`, 409);
+      if (!["CARGANDO", "EN_RUTA", "DESCARGANDO"].includes(v.estado)) throw err(`No se puede finalizar un viaje en estado ${v.estado}`, 400);
+      if (!v.cierre?.cierre_manual_habilitado) {
+        throw err("El chofer todavia no llego a la ultima parada: no se puede finalizar el viaje", 409);
+      }
+      const ultima = v.paradas[v.paradas.length - 1];
+      const salida = ultima.salida_detectada ?? null;
+      Object.assign(ultima, { estado: "ENTREGADO", salida_real: salida, origen_salida: salida ? "GPS" : null, peon_medido: !!salida });
+      const corte = salida ?? v.cierre.hora_prevista_fin ?? new Date().toISOString();
+      v.estado = "FINALIZADO";
+      v.cerrado_por = "ORGANIZACION";
+      v.fecha_corte_precio = corte;
+      v.precio_real = v.precio_estimado ?? 0;
+      v.precio_medido_desglose = v.precio_estimado_desglose
+        ? { ...(v.precio_estimado_desglose as DesglosePrecioV2), entradas: { fuente_km: "GPS" } }
+        : null;
+      v.remito_url = "https://example.com/remito.pdf";
+      v.precio_pagado_pendiente = true;
+      v.cierre = { ...v.cierre, cerrado_por: "ORGANIZACION", cierre_manual_desde: null, cierre_manual_habilitado: false, cierre_automatico_en: null, fecha_corte_precio: corte };
+      v.historial_estados.push({ id_historial: Date.now(), id_viaje: v.id_viaje, estado: "FINALIZADO", fecha: new Date().toISOString(), id_usuario: 1, origen: "CLIENTE" });
       return {
-        precio_acumulado: 2100,
-        desglose: {
-          precio_por_tiempo: 2100, precio_por_distancia: null, tiempo_horas: 0.6, distancia_km: 6.2,
-          tiempo_capital: 0.6, distancia_provincia: null, fraccion_caba: 1, tarifa_hora: 3500, tarifa_km: null, es_hora_pico: false,
-        },
+        mensaje: "Viaje finalizado", id_viaje: v.id_viaje, estado: "FINALIZADO", cerrado_por: "ORGANIZACION",
+        precio_real: v.precio_real, remito_url: v.remito_url, salida_real: salida, origen_salida: salida ? "GPS" : null,
+        peon_medido: !!salida, fecha_corte_precio: corte, estimado: v.estimado ?? null, real: v.real ?? null,
       };
+    }
+    if (sub === "/precio-pagado") {
+      const editable_hasta = plus(v.fecha_corte_precio ?? v.fecha_programada, 30 * 24 * 60);
+      const editable = v.estado === "FINALIZADO" && new Date(editable_hasta).getTime() > Date.now();
+      if (method === "PUT") {
+        if (v.estado !== "FINALIZADO") throw err("Solo se puede cargar el precio pagado de un viaje finalizado", 400);
+        if (!editable) throw err("El plazo para cargar el precio pagado vencio: se puede cargar hasta 30 dias despues del fin del viaje", 409);
+        const b = body as PrecioPagadoBody;
+        const previo = PRECIOS_PAGADOS.get(v.id_viaje);
+        const ahora = new Date().toISOString();
+        const pp: PrecioPagado = {
+          monto: b.monto, incluye_iva: b.incluye_iva, monto_peajes: b.monto_peajes ?? null, metodo_pago: b.metodo_pago ?? null,
+          ayudantes_reales: b.ayudantes_reales ?? null, comentario: b.comentario ?? null, id_usuario: 1,
+          creado_en: previo?.creado_en ?? ahora, actualizado_en: ahora, ediciones: previo ? (previo.ediciones ?? 0) + 1 : 0,
+        };
+        PRECIOS_PAGADOS.set(v.id_viaje, pp);
+        v.precio_pagado = pp;
+        v.precio_pagado_pendiente = false;
+        return { id_viaje: v.id_viaje, precio_pagado: pp, precio_pagado_pendiente: false, editable, editable_hasta, creado: !previo };
+      }
+      const pp = PRECIOS_PAGADOS.get(v.id_viaje) ?? null;
+      return { id_viaje: v.id_viaje, precio_pagado: pp, precio_pagado_pendiente: v.estado === "FINALIZADO" && !pp && editable, editable, editable_hasta };
     }
     if (sub === "/remito") {
       if (v.estado !== "FINALIZADO") throw err("El remito solo esta disponible para viajes finalizados", 400);
@@ -519,9 +683,9 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
       en_curso: GRUPOS.en_curso,
       historial: GRUPOS.historial,
     };
-    return VIAJES.filter((v) => (grupo ? G[grupo]?.includes(v.estado) : true)).sort(
-      (a, b) => new Date(a.fecha_programada).getTime() - new Date(b.fecha_programada).getTime()
-    );
+    return VIAJES.filter((v) => (grupo ? G[grupo]?.includes(v.estado) : true))
+      .sort((a, b) => new Date(a.fecha_programada).getTime() - new Date(b.fecha_programada).getTime())
+      .map(paraChofer);
   }
   const vc = p.match(/^\/api\/choferes\/viajes\/(\d+)(\/\w+)?$/);
   if (vc) {
@@ -530,14 +694,12 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
     const sub = vc[2];
     const hist = (estado: ViajePyme["estado"]) =>
       v.historial_estados.push({ id_historial: Date.now(), id_viaje: v.id_viaje, estado, fecha: new Date().toISOString(), id_usuario: 12, origen: "CONDUCTOR" });
-    if (!sub) return v;
+    if (!sub) return paraChofer(v);
     if (sub === "/confirmar") {
       if (v.estado !== "ASIGNADO") throw err(`No se puede confirmar un viaje en estado ${v.estado}`, 400);
       const idv = (body as { id_vehiculo: number }).id_vehiculo;
       const veh = CHOFERES[0].vehiculos.find((x) => x.id_vehiculo === idv);
       if (!veh) throw err("El vehiculo no es tuyo", 400);
-      const falta = v.condiciones_requeridas.filter((c) => !veh.condiciones.includes(c));
-      if (falta.length) throw err(`El vehiculo no cumple las condiciones del viaje: ${falta.join(", ")}`, 400);
       v.estado = "CONFIRMADO";
       v.id_vehiculo = idv;
       v.vehiculo = { id_vehiculo: idv, patente: veh.patente, marca: veh.marca, modelo: veh.modelo, anio: veh.anio, color: veh.color, tipo_vehiculo: veh.tipo_vehiculo };
@@ -567,6 +729,24 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
     return { mensaje: "Te desvinculaste de la PyME", id_organizacion: Number(desvChofer[1]), viajes_cancelados: [], series_borradas: [] };
   }
   return undefined;
+}
+
+/** Como el backend (Precio v2): el chofer no recibe precios, peajes ni datos del creador. */
+const OCULTO_AL_CHOFER: (keyof ViajePyme)[] = [
+  "precio_estimado", "precio_real", "creador", "version_precio", "precio_estimado_min", "precio_estimado_max",
+  "precio_estimado_desglose", "precio_medido", "precio_medido_desglose", "peajes_estimados", "fuente_peajes",
+  "peajes_google_ida", "peajes_google_incompleto", "precio_pagado", "precio_pagado_pendiente",
+];
+function paraChofer(v: ViajePyme): ViajePyme {
+  const copia: Partial<ViajePyme> = { ...v };
+  for (const k of OCULTO_AL_CHOFER) delete copia[k];
+  copia.paradas = v.paradas.map((p) => {
+    const q = { ...p };
+    delete q.id_lugar;
+    delete q.lugar;
+    return q;
+  });
+  return copia as ViajePyme;
 }
 
 export function esRutaPymeMock(path: string): boolean {

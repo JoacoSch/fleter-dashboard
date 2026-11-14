@@ -19,8 +19,8 @@ import { SesionServidorProvider } from "@/hooks/useSesionServidor";
 
 interface RecentViaje {
   id_viaje: number;
-  precio_real: number | null;
-  precio_estimado: number | null;
+  precio_real?: number | null;
+  precio_estimado?: number | null;
   fecha_programada: string;
   estado: string;
   paradas: { orden: number; direccion: string | null }[];

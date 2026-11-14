@@ -9,6 +9,8 @@ import { separarDireccion } from "@/lib/viajes";
 import type { ResumenCliente, Extremo } from "@/lib/analytics-cliente";
 import Aviso from "@/components/Aviso";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
+import { apiPyme } from "@/lib/api-pyme";
+import type { PrecioPagadoPendientes } from "@/lib/types-pyme";
 
 function SkeletonCard({ span = 3, alto = false }: { span?: number; alto?: boolean }) {
   return (
@@ -70,6 +72,13 @@ export default function DashboardPage() {
   const [resumen, setResumen] = useState<ResumenCliente | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pendientes, setPendientes] = useState<PrecioPagadoPendientes | null>(null);
+
+  // Precio v2: viajes finalizados sin el precio pagado cargado. Best-effort: si falla no se muestra.
+  useEffect(() => {
+    if (orgId == null) return;
+    apiPyme.preciosPagadosPendientes(orgId, 1, 3).then(setPendientes).catch(() => {});
+  }, [orgId]);
 
   // Al cambiar el período se vuelve a mostrar el estado de carga. Se ajusta
   // durante el render (patrón de React) en vez de llamar setState en el efecto.
@@ -114,6 +123,20 @@ export default function DashboardPage() {
       </div>
 
       {error && <Aviso>{error}</Aviso>}
+
+      {pendientes && pendientes.total > 0 && (
+        <Aviso tipo="info" titulo="¿Cuánto le pagaste al chofer?">
+          {pendientes.total === 1 ? "Hay 1 viaje finalizado" : `Hay ${pendientes.total} viajes finalizados`} sin el precio
+          que pagaste. Cargarlo nos ayuda a ajustar los estimados:{" "}
+          {pendientes.viajes.map((v, i) => (
+            <span key={v.id_viaje}>
+              {i > 0 && ", "}
+              <Link href={`/viajes/${v.id_viaje}`}>VJ-{v.id_viaje}</Link>
+            </span>
+          ))}
+          {pendientes.total > pendientes.viajes.length ? " y más." : "."}
+        </Aviso>
+      )}
 
       {/* Fila 1 — lo que más se mira: cuánto, cuántos, a qué precio, con qué servicio */}
       <div className="grid-12 grid-row">

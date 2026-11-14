@@ -50,8 +50,9 @@ interface RegisterConductorData {
   email: string;
   password: string;
   telefono?: string;
-  nro_licencia: string;
-  licencia_vencimiento: string;
+  /** Opcionales sólo con `LICENCIA_OPCIONAL` (ver `lib/flags.ts`). */
+  nro_licencia?: string;
+  licencia_vencimiento?: string;
 }
 
 interface RegisterGerenteData {

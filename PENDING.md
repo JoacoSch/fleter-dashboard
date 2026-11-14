@@ -1,16 +1,18 @@
 ---
 project: Fleter dashboard
 status: active        # active | paused | done
-updated: 2026-11-02
+updated: 2026-11-14
 ---
 
 <!-- Antes de tomar algo de acá, leer OPEN.md: lo que toca una decisión ABIERTA no se implementa. -->
 
 ## Now
-- [ ] Mandar `motivo` al backend cuando exista (hoy la web lo pide y muestra "todavía no se guarda")
-  docs/PEDIDO-BACKEND-20-10.md
+- [ ] Verificar contra staging el pedido del 20-10, el Precio v2 y la Tarea 5 (crea cuentas sim+…@fleter.test: pedir permiso) !high
+  docs/CAMBIOS-BACK-13-11.md
+- [ ] Investigar por qué falla el login en producción !high
 
 ## Next
+- [ ] Prender NEXT_PUBLIC_LICENCIA_OPCIONAL cuando el backend prenda LICENCIA_OPCIONAL
 - [ ] Facturación: mostrar la liquidación del backend en lugar del total informativo, cuando cierre D3
 - [ ] Pedir foto de la licencia del conductor para verificarla !low
 - [ ] Endurecer contra XSS: el idToken de Firebase vive en JS y viaja como Bearer, así que un XSS lo puede leer
@@ -20,12 +22,16 @@ updated: 2026-11-02
   Revisar los Route Handlers que cambian estado (POST/DELETE /api/auth/cookie): chequear Origin o usar sameSite=strict
 
 ## Blocked
-- [ ] D1 segmento, D2 precio y D3 cobro: abiertas hasta tener datos de clientes y facturas (OPEN.md)
-- [ ] Peso, pallets y capacidad del vehículo: esperan campos nuevos del backend (context/tasks/pendiente.md)
+- [ ] D1 segmento y D3 cobro: abiertas hasta tener datos de clientes y facturas (OPEN.md)
+- [ ] Capacidad del vehículo (kg, m³, pallets): el backend no la modela todavía (context/tasks/pendiente.md)
 - [ ] Registro de usuarios no atómico, deja cuentas huérfanas: lo arregla el backend (context/tasks/pendiente.md)
-- [ ] Pedido del 20-10: sacar condiciones especiales, motivo y carga obligatorios, licencia opcional (docs/PEDIDO-BACKEND-20-10.md)
+- [ ] Licencia opcional: espera a que el backend prenda LICENCIA_OPCIONAL (docs/PEDIDO-BACKEND-20-10.md)
 
 ## Done
+- [x] Commit y push a main de la tanda del 13-11 (contrato nuevo, D2 cerrada, Precio v2, Tarea 5)
+- [x] Contrato del 13-11 en la web: motivo, sin condiciones (arreglado el crash de la lista del chofer), Tarea 5 (finalizar, cierre automático), Precio v2 (servicio y carga, acceso por parada, cotización, desglose, precio pagado) y reintento del socket
+- [x] D2 cerrada: se aceptan las decisiones del back (Precio v2)
+- [x] Mandar `motivo` al backend (ya existe el campo)
 - [x] Sacar del repo los builds `.next-vfy-*` commiteados por error; ignorados en git y eslint
 - [x] e2e (auth + cliente) corrido en verde con la landing v2 mergeada a main
 - [x] El modelo nuevo (PyME, choferes, viaje interno) funciona contra el backend real

@@ -24,6 +24,7 @@ export default function NuevaSeriePage() {
   const [lugares, setLugares] = useState<Lugar[]>([]);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [creada, setCreada] = useState<SerieCreada | null>(null);
+  const [facturaA, setFacturaA] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (id == null) return;
@@ -32,6 +33,7 @@ export default function NuevaSeriePage() {
       .then(setChoferes)
       .catch((e) => setErrorCarga(e instanceof Error ? e.message : "No se pudieron cargar los choferes"));
     apiPyme.lugares(id).then(setLugares).catch(() => {});
+    apiPyme.organizacion(id).then((o) => setFacturaA(o.factura_a_por_defecto ?? null)).catch(() => {});
   }, [id]);
 
   const volver = (
@@ -107,6 +109,9 @@ export default function NuevaSeriePage() {
 
       {choferes && choferes.length > 0 && id != null && (
         <SerieForm
+          key={facturaA === null ? "sin-pyme" : "con-pyme"}
+          orgId={id}
+          facturaAPorDefecto={facturaA}
           choferes={choferes}
           lugares={lugares}
           onSubmit={async (b) => setCreada(await apiPyme.crearSerie(id, b))}

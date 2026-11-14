@@ -30,13 +30,13 @@ function aCard(v: ViajePyme): TripCardViaje {
   return {
     id_viaje: v.id_viaje,
     zona: v.zona as TripCardViaje["zona"],
-    precio_estimado: v.precio_estimado,
-    precio_real: v.precio_real,
+    // El chofer ya no recibe precios (Precio v2): vienen `undefined` y la tarjeta no muestra nada.
+    precio_estimado: v.precio_estimado ?? null,
+    precio_real: v.precio_real ?? null,
     fecha_programada: v.fecha_programada,
     estado: v.estado,
     descripcion: v.descripcion,
     paradas: v.paradas.map((p) => ({ ...p, direccion: p.direccion ?? "Sin dirección" })),
-    condiciones_req: v.condiciones_requeridas.map((condicion) => ({ condicion })),
     organizacion: v.organizacion,
   };
 }
@@ -61,7 +61,8 @@ export default function MisViajesPage() {
     if (!socket) return;
     const refrescar = () => void apiPyme.viajesChofer().then(setViajes).catch(() => {});
     // `serie:asignada` trae todos los viajes de una serie en un solo evento.
-    const eventos = ["viaje:asignado", "serie:asignada", "viaje:desasignado", "viaje:editado", "viaje:cancelado", "viaje:vencido"];
+    // Tarea 5: el chofer también recibe `viaje:finalizado` (la PyME o el cierre automático lo cierran).
+    const eventos = ["viaje:asignado", "serie:asignada", "viaje:desasignado", "viaje:editado", "viaje:cancelado", "viaje:vencido", "viaje:finalizado"];
     for (const ev of eventos) socket.on(ev, refrescar);
     return () => {
       for (const ev of eventos) socket.off(ev, refrescar);

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ParadasEditor, {
+  hayEscalera,
   paradasAEnvio,
   paradasCompletas,
   paradasVacias,
@@ -9,6 +10,14 @@ import ParadasEditor, {
   type ParadaForm,
 } from "@/components/ParadasEditor";
 import { labelStyle } from "@/components/ViajeForm";
+import DatosServicio, {
+  datosServicioAEnvio,
+  datosServicioIniciales,
+  validarDatosServicio,
+  type DatosServicioForm,
+} from "@/components/DatosServicio";
+import CotizacionPrecio from "@/components/CotizacionPrecio";
+import { errorEscalera } from "@/lib/precio-v2";
 import MapaParadas from "@/components/MapaParadas";
 import Select from "@/components/Select";
 import Aviso from "@/components/Aviso";
@@ -31,10 +40,14 @@ const FRECUENCIAS: FrecuenciaSerie[] = ["DIARIA", "DIAS_SEMANA", "SEMANAL", "MEN
  * `ASIGNADO` al chofer. Las fechas y horas son de Argentina; acá no se calculan las ocurrencias.
  */
 export default function SerieForm({
+  orgId,
+  facturaAPorDefecto,
   choferes,
   lugares,
   onSubmit,
 }: {
+  orgId: number;
+  facturaAPorDefecto?: boolean | null;
   choferes: Chofer[];
   lugares: Lugar[];
   onSubmit: (b: SerieNueva) => Promise<void>;
@@ -51,6 +64,7 @@ export default function SerieForm({
   const [paradas, setParadas] = useState<ParadaForm[]>(paradasVacias());
   const [motivo, setMotivo] = useState("");
   const [descripcion, setDescripcion] = useState("");
+  const [datos, setDatos] = useState<DatosServicioForm>(() => datosServicioIniciales(null, facturaAPorDefecto));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,12 +92,15 @@ export default function SerieForm({
     if (frecuencia === "DIAS_SEMANA" && diasSemana.size === 0) return setError("Elegí al menos un día de la semana.");
     const errorParadas = validarParadas(paradas);
     if (errorParadas) return setError(errorParadas);
+    const errorServicio = validarDatosServicio(datos) ?? errorEscalera(datos.tipo_servicio, datos.ayudantes, hayEscalera(paradas));
+    if (errorServicio) return setError(errorServicio);
     if (!motivo.trim()) return setError("Contá el motivo de los viajes.");
     if (!descripcion.trim()) return setError("Completá las indicaciones para el chofer.");
 
     setLoading(true);
     try {
       await onSubmit({
+        ...datosServicioAEnvio(datos, "crear"),
         id_conductor: idConductor,
         frecuencia,
         ...(frecuencia === "DIAS_SEMANA" ? { dias_semana: [...diasSemana].sort((a, b) => a - b) } : {}),
@@ -93,6 +110,7 @@ export default function SerieForm({
         fecha_desde: desde,
         ...(hasta ? { fecha_hasta: hasta } : {}),
         paradas: paradasAEnvio(paradas),
+        motivo: motivo.trim(),
         descripcion: descripcion.trim(),
       });
     } catch (err) {
@@ -101,6 +119,20 @@ export default function SerieForm({
       setLoading(false);
     }
   }
+
+  // Se cotiza la primera ocurrencia: cada viaje de la serie se estima con su propia fecha.
+  const cotizable =
+    paradasCompletas(paradas) && !validarParadas(paradas) && !validarDatosServicio(datos) &&
+    !errorEscalera(datos.tipo_servicio, datos.ayudantes, hayEscalera(paradas));
+  const bodyCotizacion = cotizable
+    ? {
+        ...datosServicioAEnvio(datos, "crear"),
+        paradas: paradasAEnvio(paradas),
+        ...(desde && /^([01]\d|2[0-3]):[0-5]\d$/.test(hora)
+          ? { fecha_programada: new Date(`${desde}T${hora}:00-03:00`).toISOString() }
+          : {}),
+      }
+    : null;
 
   const resumen = describirRecurrencia({
     frecuencia,
@@ -231,8 +263,7 @@ export default function SerieForm({
             onChange={(e) => setMotivo(e.target.value)}
             required
           />
-          {/* No persiste: no hay campo en la API todavía (pedido al backend). */}
-          <p className="hint">Todavía no se guarda con la serie: lo estamos sumando.</p>
+          <p className="hint">Se copia a cada viaje de la serie.</p>
         </div>
 
         <div>
@@ -248,6 +279,13 @@ export default function SerieForm({
             required
           />
         </div>
+
+        <div>
+          <p className="form-seccion">Servicio y carga</p>
+          <DatosServicio valor={datos} onChange={setDatos} idPrefix="serie" labelStyle={labelStyle} />
+        </div>
+
+        <CotizacionPrecio orgId={orgId} body={bodyCotizacion} nota="por viaje, con la fecha del primero" />
 
         {error && <Aviso onCerrar={() => setError(null)}>{error}</Aviso>}
         <div style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>

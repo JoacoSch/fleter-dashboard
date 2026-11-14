@@ -8,3 +8,10 @@
  * reescribir nada. Ver `OPEN.md` → D4 (cerrada por este contrato).
  */
 export const MARKETPLACE_HABILITADO = process.env.NEXT_PUBLIC_MARKETPLACE_HABILITADO === "true";
+
+/**
+ * Licencia opcional en el registro del chofer (pedido del 20-10). El backend la deja detrás de su
+ * variable `LICENCIA_OPCIONAL` (default `false`, hoy apagada en staging y production): mientras esté
+ * apagada, mandar el registro sin licencia da `400`. Prender las dos juntas.
+ */
+export const LICENCIA_OPCIONAL = process.env.NEXT_PUBLIC_LICENCIA_OPCIONAL === "true";

@@ -2449,6 +2449,22 @@ button.periodo__label { cursor: pointer; }
 .parada-lugar__select { width: 124px; flex-shrink: 0; }
 .parada-lugar__select .select__trigger { font-size: 12.5px; }
 .parada-lugar__select .select__pop { left: auto; right: 0; min-width: 220px; }
+/* Precio v2: acceso, pisos y operación de cada parada, debajo de la dirección. */
+.parada-detalle { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px 30px; }
+.parada-detalle__select { width: 168px; }
+.parada-detalle__select .select__trigger { font-size: 12px; padding-top: 4px; padding-bottom: 4px; color: var(--ink-2); }
+.parada-detalle__pisos { width: 72px; }
+@media (max-width: 719px) { .parada-detalle__select { width: calc(50% - 3px); } }
+/* Título de un bloque dentro de un formulario largo ("Servicio y carga"). */
+.form-seccion { border-top: 1px solid var(--line); padding-top: 18px; margin-bottom: 14px; font-size: 14px; font-weight: 700; color: var(--ink); }
+/* Bloque plegable de un formulario ("Detalle de la carga"). */
+.form-details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); list-style-position: inside; }
+.form-details > summary:hover { color: var(--ink); }
+/* Cotización del Precio v2 en el formulario. */
+.cotizacion { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2, var(--surface)); }
+.cotizacion__total { font-family: var(--font-display); font-size: 24px; color: var(--ink); }
+.cotizacion__rango { font-size: 12.5px; color: var(--ink-3); }
+.cotizacion--vieja { opacity: 0.55; }
 .tl-lugar { display: inline-flex !important; align-items: center; gap: 3px; font-size: 11px !important; font-weight: 700; color: var(--accent-ink) !important; }
 .tl-lugar--borrado { color: var(--ink-4) !important; }
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { io, Socket } from "socket.io-client";
 import { getAuthToken } from "@/lib/firebase";
+import { reintentarSocket } from "@/lib/socket-reintento";
 import { BASE_URL, MOCK } from "@/lib/config";
 
 export function useSocket() {
@@ -17,6 +18,7 @@ export function useSocket() {
 
     let cancelled = false;
     let s: Socket;
+    let cortarReintentos: (() => void) | undefined;
 
     async function connect() {
       try {
@@ -27,6 +29,7 @@ export function useSocket() {
           transports: ["websocket", "polling"],
         });
 
+        cortarReintentos = reintentarSocket(s);
         s.on("connect", () => setConnected(true));
         s.on("disconnect", () => setConnected(false));
 
@@ -40,6 +43,7 @@ export function useSocket() {
 
     return () => {
       cancelled = true;
+      cortarReintentos?.();
       s?.disconnect();
       setSocket(null);
     };

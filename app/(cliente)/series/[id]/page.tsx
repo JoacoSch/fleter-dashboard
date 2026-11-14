@@ -11,6 +11,7 @@ import { ESTADO_SERIE_LABEL, describirRecurrencia, fmtFechaCorta } from "@/lib/s
 import { fmtDiaLargo, fmtHora24 } from "@/lib/viajes";
 import type { SerieDetalle } from "@/lib/types-pyme";
 import Aviso from "@/components/Aviso";
+import { cargaDeclarada, textoServicio } from "@/lib/precio-v2";
 
 /** Detalle de una serie con el estado actual de cada viaje que generó. */
 export default function SerieDetallePage() {
@@ -145,6 +146,16 @@ export default function SerieDetallePage() {
           <div className="card">
             <p className="card-title">Carga</p>
             <div className="kv-grid">
+              <div className="kv">
+                <span>Motivo</span>
+                <strong className={serie.motivo ? "kv__texto" : undefined}>{serie.motivo || "—"}</strong>
+              </div>
+              {textoServicio(serie) && (
+                <div className="kv"><span>Servicio</span><strong>{textoServicio(serie)}</strong></div>
+              )}
+              {cargaDeclarada(serie).map(([k, v]) => (
+                <div className="kv" key={k}><span>{k}</span><strong>{v}</strong></div>
+              ))}
               <div className="kv">
                 <span>Indicaciones</span>
                 <strong className={serie.descripcion ? "kv__texto" : undefined}>{serie.descripcion || "—"}</strong>

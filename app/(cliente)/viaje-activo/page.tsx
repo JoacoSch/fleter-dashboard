@@ -7,7 +7,10 @@ import { useViajeActivo } from "@/hooks/useViajeActivo";
 import type { ViajeFinalizadoPayload } from "@/hooks/useViajeActivo";
 import { apiPyme } from "@/lib/api-pyme";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
-import type { ViajePyme } from "@/lib/types-pyme";
+import { esDesgloseV2, type DesglosePrecioV1, type ViajePyme } from "@/lib/types-pyme";
+import { CERRADO_POR_LABEL } from "@/lib/precio-v2";
+import { fmtHora24 } from "@/lib/viajes";
+import DesglosePrecio from "@/components/DesglosePrecio";
 import { formatARS } from "@/lib/utils";
 import { formatHoras } from "@/lib/viajes";
 import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
@@ -134,16 +137,20 @@ function ViajeListView() {
 // ── Finalizado overlay ───────────────────────────────────────────────────────
 
 function FinalizadoOverlay({ data }: { data: ViajeFinalizadoPayload }) {
+  const cierre =
+    data.cerrado_por && data.cerrado_por !== "CHOFER"
+      ? `${CERRADO_POR_LABEL[data.cerrado_por]}${data.incompleto ? ": el chofer no llegó a todas las paradas" : ""}`
+      : "El chofer completó todas las entregas";
   return (
     <div className="finalizado-overlay">
       <div className="card finalizado-overlay__card">
         <div className="finalizado-overlay__icon">✓</div>
         <h2>Viaje finalizado</h2>
-        <p className="finalizado-overlay__sub">El chofer completó todas las entregas</p>
+        <p className="finalizado-overlay__sub">{cierre}</p>
         <div className="finalizado-overlay__cost">
           <p className="finalizado-overlay__cost-label">Costo final</p>
           <p className="finalizado-overlay__cost-value">{formatARS(data.precio_real)}</p>
-          {data.desglose && (
+          {data.desglose && !esDesgloseV2(data.desglose) && (
             <div className="finalizado-overlay__desglose">
               {data.desglose.distancia_km > 0 && <span>{data.desglose.distancia_km.toFixed(1)} km</span>}
               {data.desglose.tiempo_horas > 0 && <span>{(data.desglose.tiempo_horas * 60).toFixed(0)} min</span>}
@@ -169,12 +176,85 @@ function FinalizadoOverlay({ data }: { data: ViajeFinalizadoPayload }) {
   );
 }
 
+/** Desglose en vivo de un viaje v1 (anterior al Precio v2): tarifas por zona y hora pico. */
+function DesgloseVivoV1({ d: d1, precioEstimado }: { d: DesglosePrecioV1; precioEstimado: number | null }) {
+  return (
+    <div className="viaje-track__section">
+      <p className="viaje-track__section-title">Desglose</p>
+      <div className="viaje-track__desglose">
+        {d1.tarifa_km != null && (
+          <div className="viaje-track__desglose-row">
+            <span>Tarifa km</span><span>{formatARS(d1.tarifa_km)}</span>
+          </div>
+        )}
+        {d1.distancia_km > 0 && (
+          <div className="viaje-track__desglose-row">
+            <span>Distancia</span><span>{d1.distancia_km.toFixed(1)} km</span>
+          </div>
+        )}
+        {/*
+          En un viaje MIXTO no se factura el total medido: se cobra la
+          distancia por la parte en provincia y el tiempo por la parte
+          en CABA. Sólo se muestran estas filas cuando lo facturado
+          difiere del total, para no repetir el mismo número en los
+          viajes de zona pura.
+        */}
+        {d1.distancia_provincia != null &&
+          d1.distancia_provincia < d1.distancia_km && (
+            <div className="viaje-track__desglose-row">
+              <span>Distancia facturada</span>
+              <span>{d1.distancia_provincia.toFixed(1)} km</span>
+            </div>
+          )}
+        {d1.tiempo_horas > 0 && (
+          <div className="viaje-track__desglose-row">
+            <span>Tiempo</span><span>{(d1.tiempo_horas * 60).toFixed(0)} min</span>
+          </div>
+        )}
+        {d1.tiempo_capital != null &&
+          d1.tiempo_capital < d1.tiempo_horas && (
+            <div className="viaje-track__desglose-row">
+              <span>Tiempo facturado</span>
+              <span>{(d1.tiempo_capital * 60).toFixed(0)} min</span>
+            </div>
+          )}
+        {d1.es_hora_pico && (
+          <div className="viaje-track__desglose-row viaje-track__desglose-row--warn">
+            <span>⚡ Hora pico</span><span>activo</span>
+          </div>
+        )}
+        <div className="viaje-track__desglose-total">
+          <span>Estimado</span><span>{precioEstimado != null ? formatARS(precioEstimado) : "—"}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Tracking view ────────────────────────────────────────────────────────────
 
 function TrackingView({ idViaje }: { idViaje: number }) {
   const { id: orgId } = useOrganizacion();
-  const { viaje, costo, estado, ultimaPos, ruta, eta, alertas, finalizado, cancelado, loading, error } = useViajeActivo(idViaje, orgId);
+  const { viaje, costo, estado, ultimaPos, ruta, eta, alertas, finalizado, cancelado, loading, error, recargar } =
+    useViajeActivo(idViaje, orgId);
   const [panelOpen, setPanelOpen] = useState(true);
+  const [finalizando, setFinalizando] = useState<"confirmar" | "enviando" | null>(null);
+  const [errorFinalizar, setErrorFinalizar] = useState<string | null>(null);
+
+  /** Tarea 5: la PyME cierra el viaje cuando el chofer no tocó "Salir". */
+  async function finalizar() {
+    if (orgId == null) return;
+    setFinalizando("enviando");
+    setErrorFinalizar(null);
+    try {
+      await apiPyme.finalizarViaje(orgId, idViaje);
+    } catch (e) {
+      setErrorFinalizar(e instanceof Error ? e.message : "No se pudo finalizar el viaje");
+    } finally {
+      setFinalizando(null);
+      await recargar();
+    }
+  }
 
   if (loading) {
     return (
@@ -362,56 +442,59 @@ function TrackingView({ idViaje }: { idViaje: number }) {
             </div>
           </div>
 
-          {/* Costo desglose */}
-          {costo?.desglose && (
+          {/* Costo desglose: v1 (viajes viejos) */}
+          {costo?.desglose && !esDesgloseV2(costo.desglose) && (
+            <DesgloseVivoV1 d={costo.desglose} precioEstimado={viaje.precio_estimado ?? null} />
+          )}
+
+          {/* Costo desglose: v2. El acumulado en vivo no se muestra por diseño; sí cómo se arma el estimado. */}
+          {esDesgloseV2(viaje.precio_estimado_desglose) && (
             <div className="viaje-track__section">
-              <p className="viaje-track__section-title">Desglose</p>
-              <div className="viaje-track__desglose">
-                {costo.desglose.tarifa_km != null && (
-                  <div className="viaje-track__desglose-row">
-                    <span>Tarifa km</span><span>{formatARS(costo.desglose.tarifa_km)}</span>
-                  </div>
-                )}
-                {costo.desglose.distancia_km > 0 && (
-                  <div className="viaje-track__desglose-row">
-                    <span>Distancia</span><span>{costo.desglose.distancia_km.toFixed(1)} km</span>
-                  </div>
-                )}
-                {/*
-                  En un viaje MIXTO no se factura el total medido: se cobra la
-                  distancia por la parte en provincia y el tiempo por la parte
-                  en CABA. Sólo se muestran estas filas cuando lo facturado
-                  difiere del total, para no repetir el mismo número en los
-                  viajes de zona pura.
-                */}
-                {costo.desglose.distancia_provincia != null &&
-                  costo.desglose.distancia_provincia < costo.desglose.distancia_km && (
-                    <div className="viaje-track__desglose-row">
-                      <span>Distancia facturada</span>
-                      <span>{costo.desglose.distancia_provincia.toFixed(1)} km</span>
+              <p className="viaje-track__section-title">Cómo se calcula el estimado</p>
+              <DesglosePrecio d={viaje.precio_estimado_desglose} />
+            </div>
+          )}
+
+          {/* Tarea 5: cierre sin "Salir" */}
+          {viaje.cierre && esEnCurso(estadoActual) && (
+            <div className="viaje-track__section">
+              <p className="viaje-track__section-title">Cierre</p>
+              {viaje.cierre.cierre_manual_habilitado ? (
+                <>
+                  <p className="note">
+                    {viaje.cierre.motivo_habilitacion === "GPS"
+                      ? "El GPS detectó que el chofer salió de la última parada, pero no tocó «Salir»."
+                      : "Pasó la hora prevista de fin y el chofer no tocó «Salir»."}{" "}
+                    Podés finalizar el viaje.
+                  </p>
+                  {finalizando === "confirmar" ? (
+                    <div className="cluster" style={{ marginTop: 8 }}>
+                      <button type="button" className="btn btn--primary" onClick={finalizar}>Confirmar y finalizar</button>
+                      <button type="button" className="btn btn--ghost" onClick={() => setFinalizando(null)}>Volver</button>
                     </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      style={{ marginTop: 8 }}
+                      disabled={finalizando === "enviando"}
+                      onClick={() => setFinalizando("confirmar")}
+                    >
+                      {finalizando === "enviando" ? "Finalizando..." : "Finalizar viaje"}
+                    </button>
                   )}
-                {costo.desglose.tiempo_horas > 0 && (
-                  <div className="viaje-track__desglose-row">
-                    <span>Tiempo</span><span>{(costo.desglose.tiempo_horas * 60).toFixed(0)} min</span>
-                  </div>
-                )}
-                {costo.desglose.tiempo_capital != null &&
-                  costo.desglose.tiempo_capital < costo.desglose.tiempo_horas && (
-                    <div className="viaje-track__desglose-row">
-                      <span>Tiempo facturado</span>
-                      <span>{(costo.desglose.tiempo_capital * 60).toFixed(0)} min</span>
-                    </div>
-                  )}
-                {costo.desglose.es_hora_pico && (
-                  <div className="viaje-track__desglose-row viaje-track__desglose-row--warn">
-                    <span>⚡ Hora pico</span><span>activo</span>
-                  </div>
-                )}
-                <div className="viaje-track__desglose-total">
-                  <span>Estimado</span><span>{viaje.precio_estimado != null ? formatARS(viaje.precio_estimado) : "—"}</span>
-                </div>
-              </div>
+                </>
+              ) : (
+                <p className="note">
+                  {viaje.cierre.cierre_manual_desde
+                    ? `Si el chofer no toca «Salir», podés finalizarlo desde las ${fmtHora24(viaje.cierre.cierre_manual_desde)} h.`
+                    : "Si el chofer no toca «Salir» en la última parada, vas a poder finalizarlo cuando llegue ahí."}
+                </p>
+              )}
+              {viaje.cierre.cierre_automatico_en && (
+                <p className="note">Si nadie lo cierra, se cierra solo a las {fmtHora24(viaje.cierre.cierre_automatico_en)} h.</p>
+              )}
+              {errorFinalizar && <Aviso onCerrar={() => setErrorFinalizar(null)}>{errorFinalizar}</Aviso>}
             </div>
           )}
 

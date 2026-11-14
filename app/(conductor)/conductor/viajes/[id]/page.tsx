@@ -15,6 +15,7 @@ import MapaRuta from "@/components/MapaRuta";
 import Select from "@/components/Select";
 import { TARIFA_NOTA } from "@/components/conductor/TripCard";
 import Aviso from "@/components/Aviso";
+import { cargaDeclarada, textoParadaDeclarada, textoServicio } from "@/lib/precio-v2";
 
 /** Vehículos propios del chofer (`GET /api/conductores/mis-vehiculos`). */
 interface MiVehiculo {
@@ -233,6 +234,14 @@ export default function ViajeConductorPage() {
             {viaje.estado === "VENCIDO" && (
               <Aviso tipo="warn">Se cerró la ventana de inicio sin que el viaje arrancara.</Aviso>
             )}
+            {viaje.estado === "FINALIZADO" && viaje.cerrado_por === "ORGANIZACION" && (
+              <Aviso tipo="warn">La PyME finalizó el viaje porque no tocaste «Salir» en la última parada.</Aviso>
+            )}
+            {viaje.estado === "FINALIZADO" && viaje.cerrado_por === "AUTOMATICO" && (
+              <Aviso tipo="warn">
+                El viaje se cerró automáticamente{viaje.cierre?.incompleto ? " sin que llegaras a todas las paradas" : ""}.
+              </Aviso>
+            )}
             {aviso && <p className="note">{aviso}</p>}
             {accionError && <Aviso>{accionError}</Aviso>}
           </div>
@@ -276,6 +285,13 @@ export default function ViajeConductorPage() {
                 {paradas.map((p) => {
                   const done = p.estado === "ENTREGADO";
                   const { calle, localidad } = separarDireccion(p.direccion);
+                  const enParada = p.llegada_real && !p.salida_real;
+                  const situacion = p.no_visitada
+                    ? "No visitada"
+                    : enParada
+                      ? p.salida_detectada ? "Parece que ya saliste: tocá «Salir» en la app" : "En la parada"
+                      : done ? "Entregada" : "Pendiente";
+                  const declarado = textoParadaDeclarada(p);
                   return (
                     <div className="tl-item" key={p.orden}>
                       <div className="tl-marker">
@@ -284,7 +300,7 @@ export default function ViajeConductorPage() {
                       </div>
                       <div className="tl-body">
                         <strong>{p.orden}. {calle}</strong>
-                        <span>{localidad ? `${localidad} · ` : ""}{p.llegada_real && !p.salida_real ? "En la parada" : done ? "Entregada" : "Pendiente"}</span>
+                        <span>{localidad ? `${localidad} · ` : ""}{situacion}{declarado ? ` · ${declarado}` : ""}</span>
                       </div>
                       <div className="tl-time">
                         {p.llegada_real ?? p.fecha_entrega
@@ -302,6 +318,16 @@ export default function ViajeConductorPage() {
             <div className="card">
               <p className="card-title">Carga</p>
               <div className="kv-grid">
+                <div className="kv">
+                  <span>Motivo</span>
+                  <strong className={viaje.motivo ? "kv__texto" : undefined}>{viaje.motivo || "—"}</strong>
+                </div>
+                {textoServicio(viaje) && (
+                  <div className="kv"><span>Servicio</span><strong>{textoServicio(viaje)}</strong></div>
+                )}
+                {cargaDeclarada(viaje).map(([k, v]) => (
+                  <div className="kv" key={k}><span>{k}</span><strong>{v}</strong></div>
+                ))}
                 <div className="kv">
                   <span>Indicaciones de la PyME</span>
                   <strong className="kv__texto">{viaje.descripcion || "—"}</strong>
@@ -333,7 +359,9 @@ export default function ViajeConductorPage() {
             <div className="card">
               <p className="card-title">PyME</p>
               <p className="vd__persona">{viaje.organizacion.nombre}</p>
-              <p className="contacto__vacio">Pedido por {viaje.creador.nombre} {viaje.creador.apellido}</p>
+              {viaje.creador && (
+                <p className="contacto__vacio">Pedido por {viaje.creador.nombre} {viaje.creador.apellido}</p>
+              )}
             </div>
 
             <div className="card">

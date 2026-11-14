@@ -22,9 +22,12 @@ import {
 import { etiquetaTipoVehiculo } from "@/lib/vehiculos";
 import MapaRuta from "@/components/MapaRuta";
 import ContactoConductor from "@/components/ContactoConductor";
-import type { CausaCancelacion, Chofer, ViajePyme } from "@/lib/types-pyme";
+import { esDesgloseV2, type CausaCancelacion, type Chofer, type ViajePyme } from "@/lib/types-pyme";
+import { CERRADO_POR_LABEL, cargaDeclarada, textoParadaDeclarada, textoServicio } from "@/lib/precio-v2";
 import Aviso from "@/components/Aviso";
 import Select from "@/components/Select";
+import DesglosePrecio from "@/components/DesglosePrecio";
+import PrecioPagadoCard from "@/components/PrecioPagadoCard";
 
 const CAUSA_LABEL: Record<CausaCancelacion, string> = {
   CHOFER: "Lo canceló el chofer",
@@ -47,7 +50,7 @@ function initials(nombre: string, apellido: string): string {
   return `${nombre[0] ?? ""}${apellido[0] ?? ""}`.toUpperCase();
 }
 
-type Panel = null | "reasignar" | "cancelar";
+type Panel = null | "reasignar" | "cancelar" | "finalizar";
 
 export default function ViajeDetallePage() {
   const params = useParams();
@@ -181,6 +184,12 @@ export default function ViajeDetallePage() {
   const conductor = viaje.conductor;
   const modificable = viaje.estado === "ASIGNADO" || viaje.estado === "CONFIRMADO";
   const cancelable = !ESTADOS_TERMINALES.includes(viaje.estado);
+  // Tarea 5: la PyME finaliza si el chofer llegó a la última y pasó la hora prevista o el GPS vio la salida.
+  const cierre = viaje.cierre ?? null;
+  const finalizable = esEnCurso(viaje.estado) && !!cierre?.cierre_manual_habilitado;
+  const desgloseEstimado = esDesgloseV2(viaje.precio_estimado_desglose) ? viaje.precio_estimado_desglose : null;
+  const desgloseMedido = esDesgloseV2(viaje.precio_medido_desglose) ? viaje.precio_medido_desglose : null;
+  const hayRango = viaje.precio_estimado_min != null && viaje.precio_estimado_max != null;
 
   return (
     <div>
@@ -235,7 +244,9 @@ export default function ViajeDetallePage() {
                     ? precioDiff
                       ? `Estimado ${formatARS(viaje.precio_estimado)} · ${precioDiff > 0 ? "+" : ""}${formatARS(precioDiff)} al cierre`
                       : "Igual al estimado"
-                    : "El precio final se fija al cerrar el viaje"}
+                    : hayRango
+                      ? `Entre ${formatARS(viaje.precio_estimado_min!)} y ${formatARS(viaje.precio_estimado_max!)} · el final se fija al cerrar`
+                      : "El precio final se fija al cerrar el viaje"}
                 </p>
               </div>
             )}
@@ -252,6 +263,11 @@ export default function ViajeDetallePage() {
                   <button type="button" className="btn" onClick={abrirReasignar}>Reasignar</button>
                 </>
               )}
+              {finalizable && (
+                <button type="button" className="btn btn--primary" onClick={() => { setPanel("finalizar"); setAccionError(null); }}>
+                  Finalizar viaje
+                </button>
+              )}
               {cancelable && (
                 <button type="button" className="btn btn--danger" onClick={() => { setPanel("cancelar"); setAccionError(null); }}>
                   Cancelar viaje
@@ -266,6 +282,36 @@ export default function ViajeDetallePage() {
 
             {viaje.estado === "CONFIRMADO" && (
               <Aviso tipo="warn">Si editás o reasignás un viaje confirmado, el chofer tiene que volver a confirmarlo.</Aviso>
+            )}
+
+            {esEnCurso(viaje.estado) && cierre && !finalizable && (
+              <p className="note">
+                {cierre.cierre_manual_desde
+                  ? `Si el chofer no toca «Salir», vas a poder finalizarlo desde las ${fmtHora24(cierre.cierre_manual_desde)} h.`
+                  : "Si el chofer no toca «Salir» en la última parada, vas a poder finalizarlo cuando llegue ahí."}
+                {cierre.cierre_automatico_en ? ` Si nadie lo cierra, se cierra solo a las ${fmtHora24(cierre.cierre_automatico_en)} h.` : ""}
+              </p>
+            )}
+
+            {panel === "finalizar" && (
+              <div className="stack stack--tight">
+                <Aviso tipo="warn">
+                  {cierre?.motivo_habilitacion === "GPS" && cierre.salida_detectada
+                    ? `El GPS detectó que el chofer salió de la última parada a las ${fmtHora24(cierre.salida_detectada)} h: el precio se corta ahí.`
+                    : "El chofer no tocó «Salir». El viaje se cierra y el precio se corta en la hora prevista de fin; el tiempo en la última parada queda sin medir."}
+                </Aviso>
+                <div className="cluster">
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    disabled={enviando}
+                    onClick={() => accion(() => apiPyme.finalizarViaje(orgId!, idViaje), "Viaje finalizado")}
+                  >
+                    {enviando ? "Finalizando..." : "Confirmar y finalizar"}
+                  </button>
+                  <button type="button" className="btn btn--ghost" onClick={() => setPanel(null)}>Volver</button>
+                </div>
+              </div>
             )}
 
             {panel === "reasignar" && (
@@ -324,6 +370,13 @@ export default function ViajeDetallePage() {
           <Aviso tipo="warn">
             {viaje.causa_cancelacion ? CAUSA_LABEL[viaje.causa_cancelacion] : "Viaje cancelado"}
             {viaje.motivo_cancelacion ? ` · ${viaje.motivo_cancelacion}` : ""}
+          </Aviso>
+        )}
+        {viaje.estado === "FINALIZADO" && viaje.cerrado_por && viaje.cerrado_por !== "CHOFER" && (
+          <Aviso tipo="warn">
+            {CERRADO_POR_LABEL[viaje.cerrado_por]}
+            {cierre?.incompleto ? ": el chofer no llegó a todas las paradas." : "."}
+            {viaje.real?.peon_completo === false ? " Hay paradas sin tiempo de carga o descarga medido." : ""}
           </Aviso>
         )}
         {viaje.estado === "RECHAZADO" && (
@@ -398,7 +451,12 @@ export default function ViajeDetallePage() {
                   const done = p.estado === "ENTREGADO";
                   const enParada = p.llegada_real != null && p.salida_real == null;
                   const { calle, localidad } = separarDireccion(p.direccion);
-                  const situacion = enParada ? "En la parada" : p.salida_real ? "Completada" : done ? "Entregada" : "Pendiente";
+                  const situacion = p.no_visitada
+                    ? "No visitada"
+                    : enParada
+                      ? p.salida_detectada ? "Salió (detectado por GPS)" : "En la parada"
+                      : p.salida_real ? "Completada" : done ? "Entregada" : "Pendiente";
+                  const declarado = textoParadaDeclarada(p);
                   return (
                     <div className="tl-item" key={p.orden}>
                       <div className="tl-marker">
@@ -412,7 +470,7 @@ export default function ViajeDetallePage() {
                           </span>
                         )}
                         <strong>{p.orden}. {calle}</strong>
-                        <span>{localidad ? `${localidad} · ` : ""}{situacion}</span>
+                        <span>{localidad ? `${localidad} · ` : ""}{situacion}{declarado ? ` · ${declarado}` : ""}</span>
                       </div>
                       <div className="tl-time">
                         {p.llegada_real
@@ -487,12 +545,23 @@ export default function ViajeDetallePage() {
               <p className="card-sub">Lo que se pidió al crear el viaje</p>
               <div className="kv-grid">
                 <div className="kv">
+                  <span>Motivo</span>
+                  <strong className={viaje.motivo ? "kv__texto" : undefined}>{viaje.motivo || "—"}</strong>
+                </div>
+                <div className="kv">
+                  <span>Servicio</span>
+                  <strong>{textoServicio(viaje) ?? "—"}</strong>
+                </div>
+                {cargaDeclarada(viaje).map(([k, v]) => (
+                  <div className="kv" key={k}><span>{k}</span><strong>{v}</strong></div>
+                ))}
+                <div className="kv">
                   <span>Indicaciones</span>
                   <strong className={viaje.descripcion ? "kv__texto" : undefined}>{viaje.descripcion || "—"}</strong>
                 </div>
                 <div className="kv">
                   <span>Pedido por</span>
-                  <strong>{viaje.creador.nombre} {viaje.creador.apellido}</strong>
+                  <strong>{viaje.creador ? `${viaje.creador.nombre} ${viaje.creador.apellido}` : "—"}</strong>
                 </div>
               </div>
             </div>
@@ -558,7 +627,11 @@ export default function ViajeDetallePage() {
                   <div className="billing-row">
                     <div>
                       <div className="billing-row__label">Precio estimado</div>
-                      <div className="billing-row__sub">Al momento de asignar</div>
+                      <div className="billing-row__sub">
+                        {hayRango && viaje.precio_real == null
+                          ? `Rango ${formatARS(viaje.precio_estimado_min!)} – ${formatARS(viaje.precio_estimado_max!)}`
+                          : "Al momento de asignar"}
+                      </div>
                     </div>
                     <span className="billing-row__amount">{formatARS(viaje.precio_estimado)}</span>
                   </div>
@@ -583,8 +656,18 @@ export default function ViajeDetallePage() {
                     </div>
                   )}
                 </div>
+                {(desgloseMedido ?? desgloseEstimado) && (
+                  <details className="form-details" style={{ marginTop: 12 }}>
+                    <summary>{desgloseMedido ? "Cómo se calculó el precio final" : "Cómo se calcula el estimado"}</summary>
+                    <div style={{ marginTop: 8 }}>
+                      <DesglosePrecio d={(desgloseMedido ?? desgloseEstimado)!} conTotal={!desgloseMedido} />
+                    </div>
+                  </details>
+                )}
               </div>
             )}
+
+            {esFinalizado(viaje.estado) && orgId != null && <PrecioPagadoCard orgId={orgId} idViaje={viaje.id_viaje} />}
           </div>
         </div>
       </div>

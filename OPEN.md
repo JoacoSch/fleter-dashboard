@@ -3,7 +3,7 @@
 > **Si una tarea toca algo marcado ABIERTA, no se implementa. Se para y se pregunta.**
 
 Este es el primer archivo que se lee en cada sesión, antes que `CLAUDE.md`.
-Creado el **12-08-2026**, actualizado el **19-08-2026**.
+Creado el **12-08-2026**, actualizado el **13-11-2026**.
 
 Una decisión CERRADA se puede implementar. Una ABIERTA no: falta un dato que no
 está en el repo y que sale de clientes o de facturas reales. Escribir código
@@ -20,9 +20,20 @@ de pago.
 
 ---
 
-## D2 — CONVENCIÓN DE PRECIO · ABIERTA
+## D2 — CONVENCIÓN DE PRECIO · CERRADA
 
-Se mantienen **CABA por hora** y **PROVINCIA por km**. Se suman unidades
+> **13-11-2026 — resuelta por el backend: "Precio v2"** (`context/api-contracts/context.md` →
+> *Precio v2 de los viajes de PyME*). Decisión del usuario: **se aceptan las decisiones del
+> back**. La fórmula, calibrada con 52 presupuestos reales de fleteros, la calcula el backend:
+> servicio `LIVIANO` / `EQUIPO` / `CAMION`, máximo entre tiempo y distancia, ayudantes, recargos
+> (provincia, escalera, paradas extra), IVA si hay factura A, peajes (Google o declarados),
+> redondeo a $1.000 y **rango −20 % / +30 %** (no ±15 %). La carga se declara (`peso_kg`,
+> `pallets`, `volumen_m3`, `bultos`, `tipo_carga`, `valor_declarado`) pero **no entra en la
+> fórmula**. La capacidad del vehículo **no existe** todavía (sí `vehiculo_snapshot`). La web
+> sólo manda lo declarado y muestra lo que devuelve el backend (`estimar-precio`, desglose):
+> **no calcula precio**. Lo de abajo queda como historia.
+
+Se mantenían **CABA por hora** y **PROVINCIA por km**. Se suman unidades
 industriales: **por viaje contratado, por palet, por tonelada**.
 
 Precio **fijo al confirmar**, con banda de **±15 %**; el desvío lo absorbe la

@@ -119,8 +119,9 @@ export interface AdminUsuarioDetalle {
   } | null;
   conductor?: {
     id_conductor: number;
-    nro_licencia: string;
-    licencia_vencimiento: string;
+    /** `null`: chofer registrado sin licencia (`LICENCIA_OPCIONAL`). */
+    nro_licencia: string | null;
+    licencia_vencimiento: string | null;
     calificacion_promedio: number | null;
     vehiculos?: {
       id_vehiculo: number;

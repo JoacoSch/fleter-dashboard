@@ -26,6 +26,8 @@ Pasos 3 y 4 (16-10: manejo/peón, lugares guardados en `/lugares`, series en `/s
 **`docs/CAMBIOS-PASO-3-4.md`**.
 Comentarios del 19-10 (mensajes `Aviso`, `Select` propio, mapa en el formulario, sin
 condiciones especiales, lentitud): **`docs/CAMBIOS-UX-20-10.md`**.
+Entrega del back del 13-11 (pedido del 20-10, cierre sin "Salir" = Tarea 5, **Precio v2** con D2
+cerrada, precio pagado): **`docs/CAMBIOS-BACK-13-11.md`**. Etiquetas del precio: `lib/precio-v2.ts`.
 
 ## Stack
 Verificado contra `package.json`:

@@ -5,7 +5,13 @@ import { useParams, useRouter } from "next/navigation";
 import { api, esStatus } from "@/lib/api";
 import { formatARS, fmtDateTime } from "@/lib/utils";
 import { ESTADO_LABEL, ESTADOS_EN_CURSO, esFinalizado } from "@/lib/estados";
-import type { CostoAcumulado } from "@/hooks/useViajeActivo";
+import type { DesglosePrecioV1 } from "@/lib/types-pyme";
+
+/** El marketplace no pasa a la v2: su costo acumulado sigue con el desglose v1. */
+interface CostoAcumulado {
+  precio_acumulado: number;
+  desglose: DesglosePrecioV1 | null;
+}
 import { useEmpresa } from "@/hooks/useEmpresa";
 import {
   CONDICION_LABEL,

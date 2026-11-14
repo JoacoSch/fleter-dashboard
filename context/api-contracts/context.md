@@ -42,18 +42,92 @@ El campo `idToken` de la respuesta es el Bearer token.
 
 ## GET /health
 
-Verificación de estado del servidor. No requiere autenticación.
+Verificación de estado del servidor. No requiere autenticación, **no toca la base**
+(UptimeRobot lo consulta cada 5 minutos y Neon tiene que poder dormirse) y queda
+**fuera del rate limit**.
 
 **Respuesta exitosa — 200:**
 ```json
 {
   "status": "ok",
   "timestamp": "2026-05-09T12:00:00.000Z",
-  "capacidades": ["viaje-interno"]
+  "capacidades": ["viaje-interno"],
+  "version": "a4a9593",
+  "uptime_segundos": 5231
 }
 ```
 - `capacidades`: lo que sabe hacer este deploy. `viaje-interno` = el ciclo del viaje de PyME (Paso 2).
   El job `e2e-staging` de CI lo usa para esperar a que staging tenga el deploy nuevo.
+- `version`: commit corto del deploy (`RAILWAY_GIT_COMMIT_SHA`, lo inyecta Railway). `null` en local.
+- `uptime_segundos`: segundos desde que arrancó el proceso (un valor chico = hubo un reinicio).
+
+---
+
+## Errores, límites y CORS
+
+### Formato de los errores
+Todo error es JSON `{ "error": "mensaje" }` (algunos suman campos, p. ej. `salteadas` en
+las series). Nunca un HTML, y un input inválido **nunca** da 500.
+
+| Status | Cuándo | Mensaje |
+|---|---|---|
+| 400 | Validación del body / query (Zod) | En español y con el campo. Los mensajes propios de cada endpoint no cambiaron (`motivo es requerido`, `Codigo invalido`, ...); los genéricos ahora son `El campo nombre es obligatorio`, `El campo anio debe ser un número`, `El campo dni debe tener al menos 7 caracteres`, `El campo email debe ser un email válido`, `El campo tipo debe ser uno de: A, B`, `El campo paradas[1].lat debe ser un número`... (antes salían en inglés: `Invalid input: expected string, received undefined`). Sale el **primer** problema. |
+| 400 | `:id` no numérico o fuera de rango (`/api/viajes/abc`, `/mis-vehiculos/undefined`, `99999999999`) | `id de viaje invalido`, `id de vehiculo invalido`, `id de PyME invalido`... (antes algunos daban 500) |
+| 400 | JSON mal formado | `El cuerpo de la solicitud no es un JSON válido` |
+| 400 | Un dato que llegó a la base sin validar | `Algún dato de la solicitud es inválido` |
+| 404 | Ruta inexistente | `No encontrado` (antes un HTML de Express) |
+| 409 | Conflicto en la base (p. ej. dos altas simultáneas con la misma patente) | `Ya existe un registro con ese valor (patente)` |
+| 413 | Body de más de 100 KB | `El cuerpo de la solicitud es demasiado grande` |
+| 429 | Rate limit (ver abajo) | `Demasiadas solicitudes. Probá de nuevo en 40 segundos.` + header `Retry-After` |
+| 500 | Error nuestro | `Error interno del servidor` (va a Sentry) |
+| 503 | Base o Google caídos | `El servicio no esta disponible en este momento...` / `No se pudo calcular la ruta...` |
+
+### Rate limit — 429
+Contadores en Redis. Cada 429 trae `Retry-After` (segundos) y los headers estándar
+`RateLimit` / `RateLimit-Policy` (expuestos por CORS, el front web los puede leer). Si
+Redis no responde, **se deja pasar** (nunca tumba la API).
+
+| Límite | Clave | Default | Endpoints | Mensaje |
+|---|---|---|---|---|
+| General | IP | 600 / min | todo `/api` (no `/health`) | `Demasiadas solicitudes. Probá de nuevo en N segundos.` |
+| Registro | IP | 20 / hora | `POST /api/auth/registro-cliente`, `-conductor`, `-gerente` (comparten el cupo; va **antes** de validar el body) | `Demasiadas cuentas creadas desde esta conexión. Probá de nuevo en N minutos.` |
+| Rutas (Google) | usuario | 60 / 10 min | crear y editar viaje de PyME, `POST /api/viajes/estimar-costo`, `POST /api/viajes` (legacy) | `Demasiadas solicitudes que calculan rutas. ...` |
+| Series | usuario | 10 / hora | `POST /api/organizaciones/:id/series` | `Demasiadas series creadas. ...` |
+| Invitaciones | usuario | 30 / hora | `POST /api/organizaciones/:id/invitaciones` | `Demasiadas invitaciones creadas. ...` |
+| Canje | usuario **y** IP | 5 / 15 min | `POST /api/invitaciones/canjear` (sin cambios: `Demasiados intentos. Proba de nuevo en unos minutos`; ahora **también** trae `Retry-After`) | |
+
+Los límites por usuario van después de la autenticación y de la membresía: un no-miembro
+sigue recibiendo su 403. Los valores se ajustan por variable (`RATE_LIMIT_<X>_MAX` /
+`_VENTANA_SEGUNDOS`).
+
+### Socket.io — handshake
+El handshake tiene su propio límite: **300 por minuto por IP** (umbral pensado para el
+CGNAT de las telefónicas) y **30 por minuto por usuario**. Si se pasa, el cliente recibe
+`connect_error` con:
+```js
+socket.on('connect_error', (err) => {
+  // err.message === 'RATE_LIMIT'
+  // err.data === { retryAfter: 42, error: 'Demasiadas conexiones. Probá de nuevo en 42 segundos.' }
+});
+```
+**OJO mobile:** un rechazo del middleware de socket.io **NO reconecta solo**. Ante
+`connect_error` hay que reintentar a mano:
+- `RATE_LIMIT` → esperar `err.data.retryAfter` segundos (+ un poco de azar) y `socket.connect()`.
+- `Token invalido` / `Token no proporcionado` → refrescar el ID token
+  (`getIdToken(true)`), ponerlo en `socket.auth` y reintentar con backoff.
+- `Error interno` → backoff exponencial (1 s, 2 s, 4 s... hasta ~30 s).
+- `Usuario no registrado` → no reintentar.
+
+### CORS
+- Orígenes permitidos por la variable `CORS_ORIGINS` (lista separada por coma; `*` = una
+  etiqueta del host, para previews: `https://*.vercel.app`). Mientras no esté cargada se
+  acepta cualquier origen (como antes).
+- Un request **sin** header `Origin` (app mobile, curl, server-to-server) pasa siempre.
+- Un origen no permitido no recibe headers CORS (el navegador bloquea la respuesta). En
+  socket.io el handshake con un `Origin` no permitido se rechaza.
+- Preflight cacheable 10 minutos (`Access-Control-Max-Age: 600`).
+- Antes de cerrar CORS en production se prueba en staging que la app mobile se conecte
+  por socket (si el cliente de React Native mandara un `Origin`, se rechazaría).
 
 ---
 
@@ -119,10 +193,17 @@ Crea una cuenta de conductor.
   "email": "string email válido (requerido)",
   "contrasena": "string mínimo 6 caracteres (requerido)",
   "telefono": "string (opcional)",
-  "nro_licencia": "string (requerido)",
-  "licencia_vencimiento": "string ISO 8601 (requerido) — ej: '2027-12-31T00:00:00.000Z'"
+  "nro_licencia": "string (requerido salvo LICENCIA_OPCIONAL)",
+  "licencia_vencimiento": "string ISO 8601 (requerido salvo LICENCIA_OPCIONAL) — ej: '2027-12-31T00:00:00.000Z'"
 }
 ```
+
+**Licencia (pedido del front 20-10-2026).** Mientras la variable `LICENCIA_OPCIONAL` no sea `true`
+(default `false`, hoy en staging y production) las dos son obligatorias, igual que siempre. Con
+`LICENCIA_OPCIONAL=true` las dos son opcionales; si llega una, se valida igual (`nro_licencia` no vacío,
+`licencia_vencimiento` ISO 8601). En las lecturas (`/api/auth/me`, admin) `nro_licencia` y
+`licencia_vencimiento` **pueden ser `null`** (chofer sin licencia cargada). `PUT /api/auth/perfil` no
+acepta la licencia.
 
 **Respuesta exitosa — 201:**
 ```json
@@ -738,7 +819,7 @@ Las tarifas se calculan automáticamente según la zona y si la `fecha_programad
 | Status | Body | Causa |
 |--------|------|-------|
 | 400 | `{ "error": "mensaje de validación" }` | Campo faltante o inválido |
-| 400 | `{ "error": "fecha_programada debe ser una fecha ISO futura (al menos 60 minutos desde ahora)" }` | `fecha_programada` no es ISO válida, o no supera el mínimo de `ANTICIPACION_MINIMA_MINUTOS` (default 60) desde el request. El número del mensaje es el valor configurado. Si el campo viene **ausente** el error es el genérico de tipo (`Invalid input: expected string, received undefined`) |
+| 400 | `{ "error": "fecha_programada debe ser una fecha ISO futura (al menos 60 minutos desde ahora)" }` | `fecha_programada` no es ISO válida, o no supera el mínimo de `ANTICIPACION_MINIMA_MINUTOS` (default 60) desde el request. El número del mensaje es el valor configurado. Si el campo viene **ausente** el error es `El campo fecha_programada es obligatorio` |
 | 400 | `{ "error": "El usuario no tiene perfil de cliente" }` | El usuario no tiene registro de cliente |
 | 401 | `{ "error": "Token no proporcionado" }` | Sin header Authorization |
 | 403 | `{ "error": "Acceso denegado" }` | El usuario no tiene rol CLIENTE |
@@ -1026,8 +1107,8 @@ rol a nivel de ruta: la validación real es la tabla de arriba.
 > `null` porque el viaje todavía no arrancó.
 >
 > | `duracion_estimada` | **minutos**, entero | Mostrarle la duración al usuario |
-> | `duracion_estimada_horas` | **horas**, float | La columna cruda; es el input del cálculo de precio |
-> | `desglose_estimado.tiempo_horas` (en `POST /api/viajes`) | **horas**, float | El mismo valor que `duracion_estimada_horas` |
+> | `duracion_estimada_horas` | **horas**, float | La columna cruda: el TOTAL estimado (manejo + peón). **No** es input del precio: la v1 usa solo el manejo y la v2 el manejo + 15 min por parada |
+> | `desglose_estimado.tiempo_horas` (en `POST /api/viajes`) | **horas**, float | El MANEJO estimado (el input del precio legacy); no coincide con `duracion_estimada_horas` |
 > | `duracion_real` (en `mis-viajes`) | **minutos**, entero | Duración efectiva del viaje ya cerrado |
 >
 > Regla: **todo lo que se llama `duracion_*` (sin sufijo `_horas`) va en minutos enteros.** Todo
@@ -1434,8 +1515,8 @@ inicio automático por primer ping GPS **ya no existe**. Registra el momento rea
 > **Flujo correcto del mobile:** botón → `200` → **recién ahí** arrancar el GPS. Los pings
 > enviados antes de iniciar se rechazan (ver el evento `conductor:ubicacion`).
 
-> **Solo viajes del marketplace.** La ventana se abre `VENTANA_INICIO_ANTES_MINUTOS` antes de la hora
-> (si no está definida, la vieja `VENTANA_INICIO_MINUTOS`), sin límite superior. Un viaje de PyME se
+> **Solo viajes del marketplace.** La ventana se abre `VENTANA_INICIO_ANTES_MINUTOS` antes de la hora,
+> sin límite superior. Un viaje de PyME se
 > inicia con [`POST /api/choferes/viajes/:id/iniciar`](#post-apichoferesviajesidiniciar).
 
 **Rol requerido:** `CONDUCTOR` (el conductor asignado) **o** `GERENTE` (el gerente de la empresa del viaje)
@@ -1456,8 +1537,8 @@ inicio automático por primer ping GPS **ya no existe**. Registra el momento rea
 inició el gerente.
 
 **Ventana de tiempo:**
-El viaje puede iniciarse a partir de `fecha_programada - VENTANA_INICIO_MINUTOS` (variable de
-entorno, default `30`). **No hay límite superior**: el conductor puede iniciar aunque la hora
+El viaje puede iniciarse a partir de `fecha_programada - VENTANA_INICIO_ANTES_MINUTOS` (variable de
+entorno, default `60`; la vieja `VENTANA_INICIO_MINUTOS` ya no se lee). **No hay límite superior**: el conductor puede iniciar aunque la hora
 programada ya haya pasado, sin importar cuánto. Si intenta iniciar antes de que abra la ventana
 → `400`, con la hora de apertura en hora local de Argentina (`America/Argentina/Buenos_Aires`),
 formato `HH:MM`.
@@ -1618,6 +1699,10 @@ decir mientras está en `BUSCANDO_CONDUCTOR` (todavía nadie lo aceptó) o `COND
 ---
 
 ### GET /api/viajes/:id/costo-acumulado
+
+> **Precio v2:** este cálculo es el mismo que usa la PyME (elige v1 o v2 por `version_precio`) y
+> suma `version_precio`. En un **viaje de PyME** este endpoint responde **403** al chofer (el único
+> que pasaba el control de acceso): el chofer no ve precios. Ver [Precio v2](#precio-v2).
 
 Devuelve el costo acumulado del viaje en curso calculado a partir de los datos GPS en Redis.
 
@@ -1786,6 +1871,11 @@ socket.on('mapa:actualizar', (data) => {
 ---
 
 ### Evento: costo:actualizar
+
+> **Precio v2:** el cálculo es el mismo que `costo-acumulado` (se borró la fórmula inline que en
+> MIXTO cobraba tiempo total + distancia total) y suma `version_precio`. En un viaje v2 el
+> `desglose` es el v2 (sin `es_hora_pico`). En un **viaje de PyME** se emite **solo** a la sala
+> `organizacion:{id}`. Ver [Precio v2](#precio-v2).
 
 **Dirección:** servidor → room del viaje  
 **Quién lo recibe:** cliente y conductor conectados al room  
@@ -2012,6 +2102,11 @@ socket.on('viaje:estado_cambiado', (data) => {
 
 ## /conductores — Vehículos de conductores independientes
 
+> **Condiciones del vehículo = solo marketplace.** `condiciones` es **opcional** al registrar un vehículo
+> (un vehículo sin condiciones es válido) y se sigue devolviendo: es un dato del vehículo. Lo usa la
+> elegibilidad del marketplace (dormido). El viaje de PyME **no** las lee ni las valida en ningún lado
+> (pedido del front 20-10-2026): el chofer confirma con cualquier vehículo propio.
+
 ### POST /api/conductores/mis-vehiculos
 
 Registra un vehículo propio del conductor autenticado.
@@ -2154,6 +2249,7 @@ Authorization: Bearer <firebase-id-token>
 | 401 | `{ "error": "Token no proporcionado" }` | Sin header Authorization |
 | 403 | `{ "error": "Acceso denegado" }` | El usuario no tiene rol CONDUCTOR |
 | 403 | `{ "error": "Este vehiculo no te pertenece" }` | El vehículo pertenece a otro conductor |
+| 400 | `{ "error": "id de vehiculo invalido" }` | `:id` no numérico o fuera de rango (antes daba 500, p. ej. `/mis-vehiculos/undefined`) |
 | 404 | `{ "error": "Vehiculo no encontrado" }` | No existe vehículo con ese id |
 
 ---
@@ -2184,6 +2280,7 @@ Authorization: Bearer <firebase-id-token>
 | 401 | `{ "error": "Token no proporcionado" }` | Sin header Authorization |
 | 403 | `{ "error": "Acceso denegado" }` | El usuario no tiene rol CONDUCTOR |
 | 403 | `{ "error": "Este vehiculo no te pertenece" }` | El vehículo pertenece a otro conductor |
+| 400 | `{ "error": "id de vehiculo invalido" }` | `:id` no numérico o fuera de rango (antes daba 500, p. ej. `/mis-vehiculos/undefined`) |
 | 404 | `{ "error": "Vehiculo no encontrado" }` | No existe vehículo con ese id |
 
 ---
@@ -2227,6 +2324,7 @@ Authorization: Bearer <firebase-id-token>
 | 401 | `{ "error": "Token no proporcionado" }` | Sin header Authorization |
 | 403 | `{ "error": "Acceso denegado" }` | El usuario no tiene rol CONDUCTOR |
 | 403 | `{ "error": "Este vehiculo no te pertenece" }` | El vehículo pertenece a otro conductor |
+| 400 | `{ "error": "id de vehiculo invalido" }` | `:id` no numérico o fuera de rango (antes daba 500, p. ej. `/mis-vehiculos/undefined`) |
 | 404 | `{ "error": "Vehiculo no encontrado" }` | No existe vehículo con ese id |
 | 409 | `{ "error": "El vehiculo ya tiene esa condicion" }` | Condición duplicada |
 
@@ -2269,6 +2367,7 @@ Authorization: Bearer <firebase-id-token>
 | 401 | `{ "error": "Token no proporcionado" }` | Sin header Authorization |
 | 403 | `{ "error": "Acceso denegado" }` | El usuario no tiene rol CONDUCTOR |
 | 403 | `{ "error": "Este vehiculo no te pertenece" }` | El vehículo pertenece a otro conductor |
+| 400 | `{ "error": "id de vehiculo invalido" }` | `:id` no numérico o fuera de rango (antes daba 500, p. ej. `/mis-vehiculos/undefined`) |
 | 404 | `{ "error": "Vehiculo no encontrado" }` | No existe vehículo con ese id |
 
 ---
@@ -2283,8 +2382,9 @@ Authorization: Bearer <firebase-id-token>
 > **Viajes de PyME (ciclo por parada, Paso 3):** confirmar es **llegar a la siguiente parada**. Solo en
 > `EN_RUTA`, solo la siguiente en orden, y pasa a `DESCARGANDO` (guarda `llegada_real` y el manejo real
 > del tramo). **Confirmar la última ya no finaliza:** lo hace [`salir`](#post-apichoferesviajesidsalir).
-> La parada 1 queda confirmada al iniciar. Orden de validaciones: viaje `404` → chofer `403` → parada
-> ajena `400` → ya confirmada `400` → estado `400` → **no es la siguiente `400`** → distancia `400`.
+> La parada 1 queda confirmada al iniciar. Orden de validaciones: viaje `404` → chofer `403` →
+> **viaje cerrado por la empresa o automáticamente `409`** (Tarea 5) → parada ajena `400` → ya confirmada
+> `400` → estado `400` → **no es la siguiente `400`** → distancia `400`.
 > Respuesta real:
 > ```json
 > {"confirmada": true, "viaje_finalizado": false, "id_viaje": 883, "id_parada": 1788, "estado": "DESCARGANDO", "llegada_real": "2026-10-09T21:36:22.624Z"}
@@ -2416,6 +2516,10 @@ en la parada, se sube la variable.
 
 ### WebSocket — Evento: viaje:finalizado
 
+> **Precio v2:** en un **viaje de PyME** el payload con precio va **solo** a la sala de la PyME y
+> suma `version_precio` y `precio_pagado_pendiente: true` (en v2 el `desglose` es el v2); el chofer
+> lo recibe **sin** `precio_real` ni `desglose`. Ver [Precio v2](#precio-v2).
+
 > **Paso 3:** suma `estimado`, `real` y `paradas` (los tiempos de cada parada). Ver el payload real en
 > [eventos del viaje interno](#websocket--eventos-del-viaje-interno).
 
@@ -2534,6 +2638,9 @@ como el promedio de todos sus puntajes en DB.
 
 
 ### GET /api/viajes/:id/remito
+
+> **Precio v2:** el PDF de un **viaje de PyME** cerrado desde este cambio (v1 o v2) **no lleva
+> bloque de costo** (ni desglose ni TOTAL). El del marketplace no cambia. Ver [Precio v2](#precio-v2).
 
 
 Devuelve la URL pública del remito PDF del viaje. Solo disponible para viajes en estado
@@ -2691,7 +2798,8 @@ aplicables vienen `null` o `[]`).
 Detalle de un usuario, con include **condicional según su rol**:
 - `CLIENTE`: datos personales + `cliente` con su historial de viajes creados.
 - `CONDUCTOR`: datos personales + `conductor` con `nro_licencia`,
-  `licencia_vencimiento`, `calificacion_promedio`, `vehiculos` (propios + asignados vía
+  `licencia_vencimiento` (las dos pueden ser `null`: chofer sin licencia cargada, ver
+  [registro-conductor](#post-apiauthregistro-conductor)), `calificacion_promedio`, `vehiculos` (propios + asignados vía
   empresa, en un array plano) y su historial de viajes aceptados.
 - `GERENTE`: datos personales + `empresas` (empresa(s) asociada(s), sus conductores y
   vehículos). Puede venir vacío en el MVP.
@@ -3958,6 +4066,17 @@ Los viajes del marketplace (legacy) no cambian.
    `viaje:asignado` por cada uno). Los viajes de una serie se listan, confirman y rechazan **uno por
    uno** como cualquier otro, y traen `id_serie` (null en un viaje suelto).
 
+**Pedido del front 20-10-2026, también para mobile:**
+
+7. **Sin condiciones especiales** en los viajes de PyME: los viajes (REST y sockets) ya **no** traen
+   `condiciones_requeridas`, y confirmar acepta **cualquier** vehículo propio (aunque el viaje sea viejo
+   y tenga condiciones guardadas). Un cliente que todavía haga `.map` sobre `condiciones_requeridas`
+   tiene que tolerar que no venga.
+8. Los viajes traen **`motivo`** (para qué es el viaje, 1 a 120 caracteres) y `descripcion` (las
+   indicaciones). Los dos son obligatorios al crear; `motivo` es `null` en viajes anteriores al cambio.
+9. Las condiciones del **vehículo** (`/api/conductores/mis-vehiculos`) siguen igual: son opcionales y
+   son del marketplace; el ciclo de la PyME no las usa.
+
 ---
 
 ## Viaje interno — la PyME asigna, el chofer confirma (Paso 2)
@@ -3965,6 +4084,12 @@ Los viajes del marketplace (legacy) no cambian.
 Ciclo nuevo del viaje: una **PyME** crea el viaje y lo asigna **directo** a un chofer vinculado; el
 chofer lo **confirma** (eligiendo con qué vehículo) o lo **rechaza**, lo **inicia en el origen** y lo
 ejecuta. Reemplaza al marketplace, que queda dormido (ver [Flags](#flags--lo-que-queda-dormido)).
+
+> **Precio v2:** el precio, los datos que declara la PyME (servicio, ayudantes, factura A, peajes,
+> carga, acceso por parada), `estimar-precio`, el feedback del precio pagado y lo que el chofer ya
+> **no** recibe (precios, tarifas, datos del creador) están en [Precio v2](#precio-v2). Donde los
+> ejemplos de esta sección muestran `precio_estimado` / `precio_real` / `desglose` al chofer o la
+> forma v1 del desglose, vale lo de esa sección.
 
 **Estados del ciclo:**
 
@@ -4015,8 +4140,10 @@ viaje); el front ve `estado: "VENCIDO"` y `vencido: true`, y recibe `viaje:venci
 **Forma del viaje.** Las listas y el detalle devuelven la fila del viaje más:
 - `organizacion` `{ id_organizacion, nombre, cuit }`, `creador` `{ id_usuario, nombre, apellido }`,
   `conductor` `{ id_conductor, id_usuario, nombre, apellido, telefono }` (o `null`), `vehiculo` (`null`
-  hasta que el chofer confirma), `paradas` (con `id_parada`, ordenadas) y `condiciones_requeridas`
-  (array de strings).
+  hasta que el chofer confirma) y `paradas` (con `id_parada`, ordenadas). **No** trae
+  `condiciones_requeridas` (pedido del front 20-10-2026: el ciclo de la PyME no tiene condiciones).
+- `motivo` (para qué es el viaje; `null` en viajes anteriores al 20-10-2026) y `descripcion` (las
+  indicaciones para el chofer).
 - `metodo_cobro` (copiado del vínculo con el chofer), `fecha_confirmacion`, `fecha_rechazo`,
   `causa_cancelacion` (`CHOFER` | `ORGANIZACION` | `ADMIN` | `DESVINCULACION`) y `motivo_cancelacion`.
 - Paso 3: `estimado` / `real` y, en cada parada, sus tiempos (ver
@@ -4051,12 +4178,16 @@ lo elige el chofer al confirmar.
     { "lat": -34.6037, "lng": -58.3816, "direccion": "Plaza de Mayo, CABA" },
     { "lat": -34.5895, "lng": -58.3974, "direccion": "Recoleta, CABA" }
   ],
-  "condiciones_requeridas": ["FRAGIL"],
-  "descripcion": "string (opcional, max 500)"
+  "motivo": "Reposición sucursal Pilar",
+  "descripcion": "Portón azul, tocar timbre"
 }
 ```
 - `id_conductor`: el `id_conductor` de [`GET /api/organizaciones/:id/choferes`](#get-apiorganizacionesidchoferes).
-- `paradas` y `condiciones_requeridas`: mismo formato que la ruta vieja. La primera parada es el **origen**
+- `motivo` (**obligatorio**): para qué es el viaje. Texto libre, se guarda sin espacios en los bordes,
+  1 a 120 caracteres.
+- `descripcion` (**obligatoria**): las indicaciones para el chofer, 1 a 500 caracteres (mismo trim).
+- `condiciones_requeridas`: ya **no existe** en este ciclo. Si llega (un cliente viejo), se ignora sin error.
+- `paradas`: mismo formato que la ruta vieja. La primera parada es el **origen**
   (ahí se inicia el viaje). `zona` se acepta y se ignora (la calcula el servidor). Entre 2 y
   `MAX_PARADAS_POR_VIAJE` (default 10) paradas.
 - **Paso 4:** cada parada puede ser `{ "id_lugar": 40 }` (un [lugar guardado](#lugares-guardados) de
@@ -4083,7 +4214,8 @@ lo elige el chofer al confirmar.
   "tiempo_capital": null,
   "duracion_estimada_horas": 1.244722222222222,
   "fecha_programada": "2026-10-09T21:38:09.241Z",
-  "descripcion": null,
+  "descripcion": "Portón azul, tocar timbre",
+  "motivo": "Reposición sucursal Pilar",
   "estado": "ASIGNADO",
   "fecha_inicio": null,
   "puntualidad_inicio": null,
@@ -4187,9 +4319,6 @@ lo elige el chofer al confirmar.
     "distancia_km": 4.337
   },
   "real": null,
-  "condiciones_requeridas": [
-    "FRAGIL"
-  ],
   "conductor": {
     "id_conductor": 287,
     "id_usuario": 614,
@@ -4237,8 +4366,9 @@ lo elige el chofer al confirmar.
 | Status | Body | Causa |
 |--------|------|-------|
 | 400 | `{"error": "El chofer no esta vinculado a esta PyME"}` | El chofer no tiene vínculo activo con esta PyME |
-| 400 | `{"error": "El chofer no tiene un vehiculo propio que cumpla las condiciones del viaje: REFRIGERADO"}` | Ningún vehículo **propio** del chofer cumple las condiciones (la flota de empresas no cuenta) |
-| 400 | `{ "error": "El chofer no tiene vehiculos propios registrados" }` | El chofer no tiene vehículos |
+| 400 | `{ "error": "El chofer no tiene vehiculos propios registrados" }` | El chofer no tiene vehículos **propios** (la flota de empresas no cuenta) |
+| 400 | `{ "error": "motivo es requerido" }` / `"motivo no puede estar vacio"` / `"motivo puede tener como máximo 120 caracteres"` | `motivo` ausente, vacío (o solo espacios) o largo |
+| 400 | `{ "error": "descripcion es requerida" }` / `"descripcion no puede estar vacia"` / `"descripcion puede tener como máximo 500 caracteres"` | Ídem `descripcion` |
 | 400 | `{ "error": "id_conductor es requerido" }` / errores de `paradas` / `fecha_programada` | Body inválido |
 | 400 | `{ "error": "Un viaje puede tener como máximo 10 paradas" }` | Más de `MAX_PARADAS_POR_VIAJE` paradas |
 | 400 | `{ "error": "El lugar 42 no existe o no esta activo" }` | Un `id_lugar` borrado, inexistente o de otra PyME (mismo mensaje) |
@@ -4277,7 +4407,8 @@ cerrada.
   "tiempo_capital": null,
   "duracion_estimada_horas": 0.5,
   "fecha_programada": "2026-10-04T05:02:57.061Z",
-  "descripcion": null,
+  "descripcion": "Portón azul, tocar timbre",
+  "motivo": "Reposición sucursal Pilar",
   "estado": "CANCELADO",
   "fecha_inicio": null,
   "puntualidad_inicio": null,
@@ -4362,7 +4493,6 @@ cerrada.
       "origen": "CLIENTE"
     }
   ],
-  "condiciones_requeridas": [],
   "conductor": {
     "id_conductor": 189,
     "id_usuario": 373,
@@ -4406,7 +4536,8 @@ Detalle de un viaje de la PyME, con `ruta_planeada` (`[[lng, lat], ...]` o `null
   "tiempo_capital": 0,
   "duracion_estimada_horas": 0.5,
   "fecha_programada": "2026-10-04T02:05:08.761Z",
-  "descripcion": null,
+  "descripcion": "Portón azul, tocar timbre",
+  "motivo": "Reposición sucursal Pilar",
   "estado": "FINALIZADO",
   "fecha_inicio": "2026-10-04T02:03:11.939Z",
   "puntualidad_inicio": "A_TIEMPO",
@@ -4515,7 +4646,6 @@ Detalle de un viaje de la PyME, con `ruta_planeada` (`[[lng, lat], ...]` o `null
       "origen": "CONDUCTOR"
     }
   ],
-  "condiciones_requeridas": [],
   "conductor": {
     "id_conductor": 189,
     "id_usuario": 373,
@@ -4552,16 +4682,19 @@ Edita un viaje que todavía no arrancó. Mandá solo lo que cambia (al menos un 
 {
   "paradas": [ { "lat": -34.6037, "lng": -58.3816 }, { "lat": -34.5895, "lng": -58.3974 } ],
   "fecha_programada": "2026-10-05T14:00:00.000Z",
-  "condiciones_requeridas": ["FRAGIL", "REFRIGERADO"],
-  "descripcion": "string | null"
+  "motivo": "string (1 a 120)",
+  "descripcion": "string (1 a 500)"
 }
 ```
 - Solo en `ASIGNADO` o `CONFIRMADO`. Si estaba **`CONFIRMADO` vuelve a `ASIGNADO`**: se borra el
   vehículo y el chofer tiene que volver a confirmar.
 - Si cambian las paradas o la fecha se recalculan precio, zona y duración (y la ruta si cambian las
   paradas). Se reprograma el vencimiento.
-- El chofer actual tiene que seguir teniendo un vehículo que cumpla las condiciones nuevas; si no, `400`
-  (reasigná el viaje).
+- **Estado resultante:** el viaje tiene que **quedar** con `motivo` y `descripcion`. En el body son
+  opcionales, pero si vienen siguen las reglas de crear (`null` o vacío → `400`). Un viaje viejo sin
+  `motivo` (o sin `descripcion`) no se puede editar sin mandarlo; sí se puede leer, cancelar y reasignar.
+- `condiciones_requeridas` ya no existe: si llega, se ignora (un body con **solo** eso → `400`, no hay
+  nada que editar).
 
 **Respuesta exitosa — 200:** el viaje actualizado (misma forma que el detalle). Real, recortado:
 ```json
@@ -4579,6 +4712,7 @@ Edita un viaje que todavía no arrancó. Mandá solo lo que cambia (al menos un 
   "duracion_estimada_horas": 1,
   "fecha_programada": "2026-10-04T02:33:50.189Z",
   "descripcion": "editado",
+  "motivo": "Motivo editado",
   "estado": "ASIGNADO",
   "fecha_inicio": null,
   "puntualidad_inicio": null,
@@ -4665,10 +4799,6 @@ Edita un viaje que todavía no arrancó. Mandá solo lo que cambia (al menos un 
       "origen": "CLIENTE"
     }
   ],
-  "condiciones_requeridas": [
-    "FRAGIL",
-    "REFRIGERADO"
-  ],
   "conductor": {
     "id_conductor": 189,
     "id_usuario": 373,
@@ -4690,9 +4820,10 @@ Edita un viaje que todavía no arrancó. Mandá solo lo que cambia (al menos un 
 **Errores posibles:**
 | Status | Body | Causa |
 |--------|------|-------|
-| 400 | `{ "error": "Mandá al menos un campo para editar (paradas, fecha_programada, condiciones_requeridas o descripcion)" }` | Body vacío |
+| 400 | `{ "error": "Mandá al menos un campo para editar (paradas, fecha_programada, motivo o descripcion)" }` | Body vacío (o solo campos que se ignoran) |
+| 400 | `{ "error": "El viaje no tiene motivo: completalo para poder editarlo" }` | Viaje viejo sin `motivo` y el body no lo trae (ídem `descripcion`; las dos: `"El viaje no tiene motivo ni descripcion: completalos para poder editarlo"`) |
+| 400 | `{ "error": "descripcion debe ser texto" }` / `"motivo no puede estar vacio"` / … | `motivo` o `descripcion` en `null`, vacíos o largos |
 | 400 | `{ "error": "Solo se puede editar un viaje ASIGNADO o CONFIRMADO; este esta en estado CARGANDO" }` | Ya arrancó o terminó |
-| 400 | `{ "error": "El chofer no tiene un vehiculo propio que cumpla las condiciones del viaje: CARGA_PESADA. Reasigna el viaje a otro chofer" }` | Condiciones que el chofer no cumple |
 | 403 | `{ "error": "La PyME esta suspendida: no puede crear ni modificar viajes" }` | PyME `SUSPENDIDA` |
 | 404 | `{ "error": "Viaje no encontrado" }` | No existe o es de otra PyME |
 | 409 | `{ "error": "El viaje cambio de estado mientras se procesaba tu pedido: volve a cargarlo" }` | Carrera |
@@ -4704,7 +4835,8 @@ Emite `viaje:editado` al chofer y a la PyME.
 ### POST /api/organizaciones/:id/viajes/:idViaje/reasignar
 
 Pasa el viaje a otro chofer vinculado. Solo en `ASIGNADO` o `CONFIRMADO`. Vuelve a `ASIGNADO`, sin
-vehículo, con el `metodo_cobro` del vínculo nuevo.
+vehículo, con el `metodo_cobro` del vínculo nuevo. El chofer nuevo necesita al menos un vehículo propio
+(sin condiciones). **No** exige `motivo` ni `descripcion`: un viaje viejo sin ellos se reasigna igual.
 
 **Autenticación:** Requerida — miembro activo.
 
@@ -4725,7 +4857,8 @@ vehículo, con el `metodo_cobro` del vínculo nuevo.
   "tiempo_capital": null,
   "duracion_estimada_horas": 0.5,
   "fecha_programada": "2026-10-04T02:05:41.840Z",
-  "descripcion": null,
+  "descripcion": "Portón azul, tocar timbre",
+  "motivo": "Reposición sucursal Pilar",
   "estado": "ASIGNADO",
   "fecha_inicio": null,
   "puntualidad_inicio": null,
@@ -4802,9 +4935,6 @@ vehículo, con el `metodo_cobro` del vínculo nuevo.
       "origen": "CLIENTE"
     }
   ],
-  "condiciones_requeridas": [
-    "FRAGIL"
-  ],
   "conductor": {
     "id_conductor": 188,
     "id_usuario": 372,
@@ -4863,6 +4993,9 @@ Emite `viaje:cancelado` al chofer y a la PyME.
 
 ### GET /api/organizaciones/:id/viajes/:idViaje/costo-acumulado
 
+> **Precio v2:** elige v1 o v2 por `version_precio` y suma `version_precio`; en v2 el `desglose` es
+> el v2 (reloj desde la llegada a la parada 1, km GPS con fallback). Ver [Precio v2](#precio-v2).
+
 Precio acumulado en vivo de un viaje en curso. Mismo cálculo y misma forma que
 [`GET /api/viajes/:id/costo-acumulado`](#get-apiviajesidcosto-acumulado). `404` si el viaje no es de la PyME.
 
@@ -4906,7 +5039,8 @@ cerrada.
   "tiempo_capital": 0,
   "duracion_estimada_horas": 0.5,
   "fecha_programada": "2026-10-04T02:05:08.761Z",
-  "descripcion": null,
+  "descripcion": "Portón azul, tocar timbre",
+  "motivo": "Reposición sucursal Pilar",
   "estado": "FINALIZADO",
   "fecha_inicio": "2026-10-04T02:03:11.939Z",
   "puntualidad_inicio": "A_TIEMPO",
@@ -5015,7 +5149,6 @@ cerrada.
       "origen": "CONDUCTOR"
     }
   ],
-  "condiciones_requeridas": [],
   "conductor": {
     "id_conductor": 189,
     "id_usuario": 373,
@@ -5047,8 +5180,9 @@ El chofer acepta el viaje y elige con qué vehículo lo hace. `ASIGNADO` → `CO
 
 **Autenticación:** Requerida — rol `CONDUCTOR`, el chofer asignado.
 
-**Body:** `{ "id_vehiculo": 25 }` — un vehículo **propio** (de `GET /api/conductores/mis-vehiculos`) que
-cumpla las condiciones del viaje.
+**Body:** `{ "id_vehiculo": 25 }` — **cualquier** vehículo **propio** (de `GET /api/conductores/mis-vehiculos`).
+El ciclo de la PyME no tiene condiciones (pedido del front 20-10-2026): un viaje viejo con condiciones
+guardadas se confirma igual.
 
 **Respuesta exitosa — 200:**
 ```json
@@ -5071,7 +5205,6 @@ cumpla las condiciones del viaje.
 | Status | Body | Causa |
 |--------|------|-------|
 | 400 | `{"error": "El vehiculo no es tuyo"}` | El vehículo no es suyo |
-| 400 | `{"error": "El vehiculo no cumple las condiciones del viaje: FRAGIL"}` | No cumple las condiciones |
 | 400 | `{ "error": "No se puede confirmar un viaje en estado CONFIRMADO" }` | Ya no está `ASIGNADO` (incluye `VENCIDO`) |
 | 404 | `{ "error": "Viaje no encontrado" }` | No es su viaje |
 | 409 | `{ "error": "El viaje cambio de estado mientras se procesaba tu pedido: volve a cargarlo" }` | Carrera (la PyME lo canceló, lo reasignó o lo editó en ese instante) |
@@ -5139,9 +5272,11 @@ por parada con [`salir`](#post-apichoferesviajesidsalir) y
 | 400 | `{"error": "La ventana para iniciar el viaje cerro a las 22:53; el viaje vencio"}` | La ventana cerró (el viaje queda `VENCIDO`) |
 | 400 | `{ "error": "Tenes que confirmar el viaje (elegir el vehiculo) antes de iniciarlo" }` | Sigue `ASIGNADO` |
 | 404 | `{ "error": "Viaje no encontrado" }` | No es su viaje |
+| 409 | `{"error": "Ya tenes un viaje en curso (#2115): terminalo antes de iniciar otro"}` | El chofer ya tiene **otro** viaje en curso (de cualquier PyME o del marketplace). Va después de los `400` de estado y antes de la ventana y la proximidad. Dos `iniciar` a la vez del mismo chofer: arranca uno, el otro recibe este `409` |
 | 409 | `{ "error": "El viaje cambio de estado mientras se procesaba tu pedido: volve a cargarlo" }` | Carrera (lo cancelaron o lo desvincularon en ese instante) |
 
-Emite `viaje:iniciado` y `viaje:estado_cambiado` a la PyME.
+Emite `viaje:iniciado` y `viaje:estado_cambiado` a la PyME. Desde la Tarea 5, iniciar arma el
+[cierre automático](#cierre-automático) del viaje (fin del día).
 
 ---
 
@@ -5151,9 +5286,13 @@ El chofer **sale de la parada en la que está** (Paso 3). Sin body. Guarda `sali
 de esa parada.
 
 - Desde `CARGANDO` (parada 1) o `DESCARGANDO` (cualquier otra) → **`EN_RUTA`** si quedan paradas.
-- Desde la **última** parada → **`FINALIZADO`**: el cierre de siempre (precio real, remito, distancia
-  real) más los tiempos reales. Emite `viaje:finalizado`.
+- Desde la **última** parada → **`FINALIZADO`** (`cerrado_por: "CHOFER"`): el cierre de siempre
+  (precio real, remito, distancia real) más los tiempos reales. Emite `viaje:finalizado`.
 - No valida proximidad: salir es irse.
+- **Salida detectada por GPS (Tarea 5):** si el GPS ya detectó la salida de esa parada **antes** del
+  toque, `salida_real` es la hora detectada y `origen_salida` es `"GPS"`; si no, `salida_real` es la
+  hora del toque y `origen_salida` es `"CHOFER"`. El manejo del tramo siguiente parte de esa
+  `salida_real`. Ver [Detección de salida](#detección-de-salida-por-gps).
 
 **Autenticación:** Requerida — rol `CONDUCTOR`, el chofer asignado.
 
@@ -5165,6 +5304,19 @@ de esa parada.
   "id_parada": 1787,
   "estado": "EN_RUTA",
   "salida_real": "2026-10-09T21:36:19.192Z",
+  "origen_salida": "CHOFER",
+  "viaje_finalizado": false
+}
+```
+Con salida detectada antes del toque (real):
+```json
+{
+  "mensaje": "Saliste de la parada",
+  "id_viaje": 2108,
+  "id_parada": 4278,
+  "estado": "EN_RUTA",
+  "salida_real": "2026-10-23T20:42:36.329Z",
+  "origen_salida": "GPS",
   "viaje_finalizado": false
 }
 ```
@@ -5176,6 +5328,7 @@ de esa parada.
   "id_parada": 1788,
   "estado": "FINALIZADO",
   "salida_real": "2026-10-09T21:36:23.652Z",
+  "origen_salida": "CHOFER",
   "viaje_finalizado": true,
   "precio_real": 6.013888888888889,
   "remito_url": "https://pub-259e35cb295345b4b029cc3b28a349e8.r2.dev/remitos/883.pdf",
@@ -5200,6 +5353,7 @@ de esa parada.
 | 400 | `{ "error": "No estas en ninguna parada: confirma la llegada a la siguiente antes de salir" }` | El viaje está `EN_RUTA` |
 | 400 | `{ "error": "No se puede salir de una parada en un viaje en estado CONFIRMADO" }` | No está en curso |
 | 404 | `{ "error": "Viaje no encontrado" }` | No es su viaje |
+| 409 | `{ "error": "El viaje ya fue cerrado por la empresa" }` / `{ "error": "El viaje ya fue cerrado automaticamente" }` | La PyME lo [finalizó](#post-apiorganizacionesidviajesidviajefinalizar) o se [cerró solo](#cierre-automático) (también si pierde la carrera contra ese cierre) |
 | 409 | `{ "error": "El viaje cambio de estado mientras se procesaba tu pedido: volve a cargarlo" }` | Carrera (doble "salir", o lo cancelaron en ese instante) |
 
 Emite `viaje:estado_cambiado` (con `id_parada`) a la PyME.
@@ -5261,17 +5415,20 @@ personal. Todos los payloads traen `id_viaje` e `id_organizacion`.
 
 | Evento | Quién lo recibe | Cuándo |
 |---|---|---|
-| `viaje:asignado` | PyME + chofer | Al crear, y al chofer nuevo al reasignar |
+| `viaje:asignado` | PyME + chofer | Al crear, y al chofer nuevo al reasignar. Trae `motivo` y `descripcion`; **no** trae `condiciones_requeridas` |
 | `viaje:desasignado` | PyME + chofer anterior | Al reasignar |
 | `viaje:editado` | PyME + chofer | Al editar. `confirmacion_anulada: true` si estaba `CONFIRMADO` |
 | `viaje:confirmado` | PyME | El chofer confirma |
 | `viaje:rechazado` | PyME | El chofer rechaza |
-| `viaje:iniciado`, `viaje:estado_cambiado`, `viaje:finalizado` | PyME | Iniciar, salir, confirmar parada, cierre. `estado_cambiado` trae `id_parada`; `finalizado` trae `estimado`, `real` y `paradas` |
+| `viaje:iniciado`, `viaje:estado_cambiado`, `viaje:finalizado` | PyME | Iniciar, salir, confirmar parada, cierre. `estado_cambiado` trae `{ id_viaje, estado_anterior, estado_nuevo, id_parada }` (salir de la **última** no lo emite: solo `viaje:finalizado`); `finalizado` trae `estimado`, `real` y `paradas` |
 | `viaje:cancelado` | PyME + chofer | Cualquier cancelación. `causa`: `CHOFER` / `ORGANIZACION` / `ADMIN` / `DESVINCULACION` |
 | `viaje:vencido` | PyME + chofer | Pasó a `VENCIDO`. Trae `estado_anterior` |
 | `mapa:actualizar`, `costo:actualizar`, `eta:actualizar`, `alerta:desvio`, `alerta:parada`, `ruta:recalculada` | PyME | Tracking en vivo de sus viajes en curso |
 | `serie:asignada` (Paso 4) | PyME + chofer | Al crear una serie: **un** evento con todos sus viajes. Ver [Series](#websocket--serieasignada-y-seriecancelada) |
 | `serie:cancelada` (Paso 4) | PyME | Al cancelar una serie (sus viajes no cambian) |
+| `parada:salida_detectada` (Tarea 5) | PyME + chofer | El GPS detectó la salida de una parada (una vez por parada). Ver [Detección de salida](#detección-de-salida-por-gps) |
+| `viaje:cierre_habilitado` (Tarea 5) | PyME | Se habilitó el cierre manual (por tiempo o por GPS), una vez por viaje |
+| `viaje:finalizado` (Tarea 5) | PyME + **chofer** | Desde la Tarea 5 también al chofer, con `cerrado_por`, `incompleto`, `paradas_no_visitadas` y `fecha_corte_precio` |
 
 `viaje:asignado` y `viaje:vencido` tienen el mismo nombre que eventos del marketplace pero otro payload:
 en un viaje de PyME siempre traen `id_organizacion`.
@@ -5290,7 +5447,8 @@ Payloads reales:
   "estado": "ASIGNADO",
   "fecha_programada": "2026-10-04T02:04:48.340Z",
   "precio_estimado": 1750,
-  "descripcion": null,
+  "descripcion": "Portón azul, tocar timbre",
+  "motivo": "Reposición sucursal Pilar",
   "paradas": [
     {
       "id_parada": 918,
@@ -5306,9 +5464,6 @@ Payloads reales:
       "latitud": -34.5895,
       "longitud": -58.3974
     }
-  ],
-  "condiciones_requeridas": [
-    "FRAGIL"
   ]
 }
 ```
@@ -5356,6 +5511,7 @@ Payloads reales:
   "fecha_programada": "2026-10-04T02:33:50.189Z",
   "precio_estimado": 3500,
   "descripcion": "editado",
+  "motivo": "Motivo editado",
   "paradas": [
     {
       "id_parada": 944,
@@ -5378,10 +5534,6 @@ Payloads reales:
       "latitud": -34.5895,
       "longitud": -58.3974
     }
-  ],
-  "condiciones_requeridas": [
-    "FRAGIL",
-    "REFRIGERADO"
   ],
   "confirmacion_anulada": true
 }
@@ -5524,6 +5676,312 @@ emite `viaje:cancelado` a la PyME y al chofer. Real (recortado):
     "email": "pym1-vin-1791079343293-1@test.com"
   },
   "causa_cancelacion": null
+}
+```
+
+---
+
+## Cierre sin "Salir" y detección de salida (Tarea 5)
+
+Un viaje de PyME se cierra normalmente cuando el chofer toca [**Salir**](#post-apichoferesviajesidsalir)
+en la última parada. Si no lo toca, el viaje ya no queda abierto para siempre:
+
+1. El **GPS detecta la salida** de cada parada y avisa ("parece que ya saliste, tocá Salir").
+2. La **PyME puede finalizar** el viaje a mano una vez que el chofer llegó a la última parada y pasó la
+   hora prevista de fin, o el GPS detectó la salida.
+3. A **fin del día** el viaje se **cierra solo**.
+
+Definiciones:
+- **Hora prevista de fin** = `llegada_real` a la última parada + peón estimado de esa parada.
+- **Fin del día** = 23:59:59 (hora argentina) del día en que se inició el viaje.
+
+### Detección de salida por GPS
+
+Corre con cada ping `conductor:ubicacion` mientras el chofer está **en** una parada cuya llegada ya se
+confirmó (`CARGANDO` en la 1, `DESCARGANDO` en las demás). Solo cuentan los pings con `timestamp`
+posterior a la llegada. Si el chofer está a más de `SALIDA_DETECCION_METROS` (500 m) de la parada durante
+`SALIDA_DETECCION_SEGUNDOS` (240 s) seguidos, la parada queda con `salida_detectada` = la hora del
+**primer** ping afuera. Un ping de vuelta adentro antes de cumplirse el tiempo resetea la cuenta. Un ping
+con `timestamp` más de 60 s en el futuro respecto del server se ignora.
+
+La salida detectada **no cierra nada por sí sola**:
+- Se emite `parada:salida_detectada` al chofer y a la PyME (una vez por parada).
+- Si después el chofer toca **Salir**, `salida_real` = la detectada (`origen_salida: "GPS"`).
+- En la **última** parada, habilita el cierre manual de la PyME (`viaje:cierre_habilitado`, motivo `GPS`).
+
+`parada:salida_detectada` (real)
+```json
+{
+  "id_viaje": 2106,
+  "id_organizacion": 242,
+  "id_parada": 4275,
+  "orden": 2,
+  "salida_detectada": "2026-10-23T20:42:00.473Z",
+  "es_ultima": true,
+  "mensaje": "Parece que ya saliste de la parada 2: tocá \"Salir\""
+}
+```
+
+### POST /api/organizaciones/:id/viajes/:idViaje/finalizar
+
+La PyME **finaliza** (no cancela) un viaje en curso cuyo chofer no tocó "Salir". Sin body.
+
+**Autenticación:** Requerida — cualquier miembro activo (`RESPONSABLE` o `MIEMBRO`). Se permite con la
+PyME `SUSPENDIDA` (igual que cancelar).
+
+Solo si el chofer **ya llegó a la última parada** y se cumple al menos una:
+- pasó la **hora prevista de fin**, o
+- la última parada tiene **salida detectada** por GPS.
+
+Qué queda escrito:
+- La salida de la última parada es la detectada, si existe (`origen_salida: "GPS"`). Si no, queda
+  **vacía** y su peón **no medido** (`peon_medido: false`): no se inventa. Ese peón queda afuera de
+  `real.peon_horas`, `duracion_real` y `duracion_descarga`, y `real.peon_completo` es `false`.
+- El precio real se **corta** en la salida detectada, o si no la hay en la hora prevista de fin
+  (`fecha_corte_precio`). El precio no sigue creciendo con el GPS.
+- `cerrado_por: "ORGANIZACION"`.
+- La limpieza es la del cierre de siempre: GPS, ETA, Redis y timers.
+
+**Respuesta exitosa — 200** (real, sin salida detectada: peón no medido. `precio_real` 0 porque el test
+recorre las paradas en segundos y el acumulado GPS al corte es de un solo ping):
+```json
+{
+  "mensaje": "Viaje finalizado",
+  "id_viaje": 2105,
+  "estado": "FINALIZADO",
+  "cerrado_por": "ORGANIZACION",
+  "precio_real": 0,
+  "remito_url": "https://pub-259e35cb295345b4b029cc3b28a349e8.r2.dev/remitos/2105.pdf",
+  "salida_real": null,
+  "origen_salida": null,
+  "peon_medido": false,
+  "fecha_corte_precio": "2026-10-23T20:41:49.270Z",
+  "estimado": {
+    "manejo_horas": 0.2602777777777778,
+    "peon_horas": 1,
+    "total_horas": 1.2602777777777778,
+    "distancia_km": 4.337
+  },
+  "real": {
+    "manejo_horas": 0.0002622222222222222,
+    "peon_horas": 0.0002427777777777778,
+    "total_horas": 0.000505,
+    "distancia_km": 0,
+    "peon_completo": false
+  }
+}
+```
+Con salida detectada (real): `salida_real` = la detectada, `origen_salida: "GPS"`, `peon_medido: true`. El
+corte es el primer ping afuera: lo que el GPS siguio midiendo despues (4 s afuera) ya no suma:
+```json
+{
+  "mensaje": "Viaje finalizado",
+  "id_viaje": 2106,
+  "estado": "FINALIZADO",
+  "cerrado_por": "ORGANIZACION",
+  "precio_real": 0,
+  "remito_url": "https://pub-259e35cb295345b4b029cc3b28a349e8.r2.dev/remitos/2106.pdf",
+  "salida_real": "2026-10-23T20:42:00.473Z",
+  "origen_salida": "GPS",
+  "peon_medido": true,
+  "fecha_corte_precio": "2026-10-23T20:42:00.473Z",
+  "estimado": {
+    "manejo_horas": 0.2586111111111111,
+    "peon_horas": 1,
+    "total_horas": 1.2586111111111111,
+    "distancia_km": 4.337
+  },
+  "real": {
+    "manejo_horas": 0.0002666666666666667,
+    "peon_horas": 0.0003972222222222222,
+    "total_horas": 0.0006638888888888889,
+    "distancia_km": 0,
+    "peon_completo": true
+  }
+}
+```
+
+**Errores posibles** (en este orden):
+| Status | Body | Causa |
+|--------|------|-------|
+| 404 | `{ "error": "Viaje no encontrado" }` | No existe o es de otra PyME |
+| 409 | `{ "error": "El viaje ya fue cerrado por el chofer" }` (o `por la empresa` / `automaticamente`) | Ya está `FINALIZADO` |
+| 400 | `{ "error": "No se puede finalizar un viaje en estado CONFIRMADO" }` | No está en curso |
+| 409 | `{ "error": "El chofer todavia no llego a la ultima parada: no se puede finalizar el viaje" }` | No llegó a la última |
+| 409 | `{"error": "Todavia no se puede finalizar: el cierre manual se habilita a las 18:11 (hora prevista de fin) o cuando el GPS detecte la salida de la ultima parada"}` | Antes de la hora prevista y sin salida detectada |
+| 409 | `{ "error": "El viaje ya fue cerrado por el chofer" }` | Carrera: el chofer tocó Salir (o se cerró solo) en ese instante. Gana uno solo |
+
+Emite `viaje:finalizado` a la PyME y al chofer.
+
+### Cierre automático
+
+Todo viaje de PyME en curso (`CARGANDO`, `EN_RUTA` o `DESCARGANDO`) se **cierra solo** (`FINALIZADO`,
+`cerrado_por: "AUTOMATICO"`):
+- a fin del día;
+- si el chofer ya llegó a la última parada y la hora prevista de fin cae **después** del fin del día, a
+  la hora prevista de fin + `CIERRE_EXTENSION_MINUTOS` (2 h).
+
+Qué queda escrito:
+- **Llegó a la última:** se cierra completo, con las mismas reglas de datos que el finalizar de la PyME.
+- **No llegó:** se cierra **incompleto**. Las paradas que no visitó quedan `no_visitada: true` y el
+  bloque `cierre.incompleto` es `true`.
+- La parada en la que estaba usa su salida detectada si la hay; si no, queda vacía y su peón no medido.
+- El precio se corta así:
+  - en esa parada: en la salida detectada, o si no en la llegada + su peón estimado;
+  - manejando (`EN_RUTA`): en el menor entre el último ping y la salida de la parada anterior + el
+    manejo estimado del tramo, y nunca antes de esa salida.
+
+Emite `viaje:finalizado` a la PyME y al chofer. No hay pollers: hay un timer por viaje (armado al
+iniciar y re-armado al llegar a la última), un barrido al arrancar el server y un chequeo perezoso
+antes de las lecturas y acciones de la PyME y del chofer.
+
+Cualquier acción del chofer sobre un viaje cerrado por la empresa o por el automático (`salir`,
+`confirmar-parada`) da `409` con `"El viaje ya fue cerrado por la empresa"` /
+`"El viaje ya fue cerrado automaticamente"`. Los pings GPS de un viaje cerrado se ignoran sin error.
+
+### Campos nuevos en el viaje
+
+Las listas y el detalle de la PyME y del chofer suman el bloque **`cierre`** (real, en la última parada
+antes de la hora prevista):
+```json
+"cierre": {
+  "cerrado_por": null,
+  "incompleto": false,
+  "cierre_manual_desde": "2026-10-23T21:11:33.713Z",
+  "cierre_manual_habilitado": false,
+  "motivo_habilitacion": null,
+  "hora_prevista_fin": "2026-10-23T21:11:33.713Z",
+  "salida_detectada": null,
+  "cierre_automatico_en": "2026-10-24T02:59:59.000Z",
+  "fecha_corte_precio": null
+}
+```
+| Campo | Qué es |
+|---|---|
+| `cerrado_por` | `CHOFER` (Salir) / `ORGANIZACION` (finalizar) / `AUTOMATICO`. `null` si no está `FINALIZADO` o es anterior a este cambio |
+| `incompleto` | `true` si se cerró solo sin que el chofer llegara a la última parada |
+| `cierre_manual_desde` | Desde cuándo la PyME puede finalizar: `min(hora prevista de fin, salida detectada de la última)`. `null` si no llegó a la última o si no está en curso |
+| `cierre_manual_habilitado` | `true` si ese momento ya pasó |
+| `motivo_habilitacion` | `TIEMPO` / `GPS` (lo que lo habilitó primero), si está habilitado |
+| `hora_prevista_fin` | `llegada_real` a la última + su peón estimado |
+| `salida_detectada` | La salida detectada de la **última** parada, si hay |
+| `cierre_automatico_en` | Cuándo se va a cerrar solo, si está en curso |
+| `fecha_corte_precio` | En qué instante terminó la medición del precio real (cuando está `FINALIZADO`) |
+
+Cada parada suma `salida_detectada`, `origen_salida` (`CHOFER` / `GPS`), `no_visitada` y `peon_medido`:
+- `true`: se midió;
+- `false`: el viaje terminó sin salida ni peón (no medido, excluido de las métricas);
+- `null`: no llegó, o todavía está en la parada.
+
+El bloque `real` suma `peon_completo` (`false` si alguna parada visitada quedó sin peón medido). La fila
+del viaje trae también las columnas `cerrado_por` y `fecha_corte_precio`.
+
+`viaje:cierre_habilitado` (solo a la PyME, una vez por viaje; real, por TIEMPO)
+```json
+{
+  "id_viaje": 2105,
+  "id_organizacion": 242,
+  "motivo": "TIEMPO",
+  "cierre_manual_desde": "2026-10-23T20:41:49.270Z",
+  "hora_prevista_fin": "2026-10-23T20:41:49.270Z",
+  "salida_detectada": null
+}
+```
+Por GPS (real):
+```json
+{
+  "id_viaje": 2106,
+  "id_organizacion": 242,
+  "motivo": "GPS",
+  "cierre_manual_desde": "2026-10-23T20:42:00.473Z",
+  "hora_prevista_fin": "2026-10-23T21:11:59.806Z",
+  "salida_detectada": "2026-10-23T20:42:00.473Z"
+}
+```
+
+`viaje:finalizado` suma `cerrado_por`, `incompleto`, `paradas_no_visitadas` (ids) y
+`fecha_corte_precio`. Cada parada del evento suma `salida_detectada`, `origen_salida`, `no_visitada` y
+`peon_medido`.
+
+`viaje:finalizado` de un cierre automatico **incompleto** (real). El chofer salio de la parada 1, mando
+un ping manejando y no llego a la 2. El corte es ese ping (el minimo entre el ultimo ping y la salida
++ el manejo estimado del tramo). `real.manejo_horas` es justo salida de la 1 -> corte: el tramo en curso
+suma al manejo. `precio_real` da 0 porque el acumulado GPS al corte es de un solo ping:
+```json
+{
+  "id_viaje": 2363,
+  "precio_real": 0,
+  "desglose": {
+    "precio_por_tiempo": 0,
+    "precio_por_distancia": null,
+    "tiempo_horas": 0,
+    "distancia_km": 0,
+    "tiempo_capital": 0,
+    "distancia_provincia": null,
+    "tarifa_hora": 3500,
+    "tarifa_km": null
+  },
+  "remito_url": "https://pub-259e35cb295345b4b029cc3b28a349e8.r2.dev/remitos/2363.pdf",
+  "duracion_real": null,
+  "duracion_carga": 0,
+  "duracion_descarga": null,
+  "duracion_aproximacion_origen": 0,
+  "puntualidad_inicio": "A_TIEMPO",
+  "estimado": {
+    "manejo_horas": 0.2088888888888889,
+    "peon_horas": 1,
+    "total_horas": 1.208888888888889,
+    "distancia_km": 4.337
+  },
+  "real": {
+    "manejo_horas": 0.0002033333333333333,
+    "peon_horas": 0.0002069444444444444,
+    "total_horas": 0.00041027777777777775,
+    "distancia_km": 0,
+    "peon_completo": true
+  },
+  "paradas": [
+    {
+      "id_parada": 4797,
+      "orden": 1,
+      "llegada_estimada": "2026-10-24T03:05:59.884Z",
+      "salida_estimada": "2026-10-24T03:35:59.884Z",
+      "llegada_real": "2026-10-24T03:04:02.342Z",
+      "salida_real": "2026-10-24T03:04:03.087Z",
+      "salida_detectada": null,
+      "origen_salida": "CHOFER",
+      "no_visitada": false,
+      "peon_medido": true,
+      "peon_estimado_min": 30,
+      "manejo_estimado_min": null,
+      "peon_real_min": 0,
+      "manejo_real_min": null,
+      "diferencia_min": -2
+    },
+    {
+      "id_parada": 4798,
+      "orden": 2,
+      "llegada_estimada": "2026-10-24T03:48:31.884Z",
+      "salida_estimada": "2026-10-24T04:18:31.884Z",
+      "llegada_real": null,
+      "salida_real": null,
+      "salida_detectada": null,
+      "origen_salida": null,
+      "no_visitada": true,
+      "peon_medido": null,
+      "peon_estimado_min": 30,
+      "manejo_estimado_min": 13,
+      "peon_real_min": null,
+      "manejo_real_min": null,
+      "diferencia_min": null
+    }
+  ],
+  "cerrado_por": "AUTOMATICO",
+  "incompleto": true,
+  "paradas_no_visitadas": [
+    4798
+  ],
+  "fecha_corte_precio": "2026-10-24T03:04:03.819Z"
 }
 ```
 
@@ -5678,7 +6136,7 @@ cualquiera → `503` y **no se crea nada** (ni la serie ni ningún viaje).
   "fecha_desde": "2026-10-11",
   "fecha_hasta": "2026-10-12",
   "paradas": [{ "id_lugar": 40 }, { "lat": -34.5895, "lng": -58.3974, "direccion": "Recoleta, CABA" }],
-  "condiciones_requeridas": ["FRAGIL"],
+  "motivo": "Reparto diario Pilar",
   "descripcion": "Reparto diario"
 }
 ```
@@ -5691,7 +6149,7 @@ cualquiera → `503` y **no se crea nada** (ni la serie ni ningún viaje).
 | `fecha_desde` | `"YYYY-MM-DD"` (fecha de Argentina), de hoy a hoy + 90 días |
 | `fecha_hasta` | Opcional, por defecto `fecha_desde` + 30 días; como máximo eso. La ventana es **inclusiva**: una serie diaria genera hasta **31** viajes |
 | `paradas` | Igual que un viaje (coordenadas o `{ id_lugar }`), máximo `MAX_PARADAS_POR_VIAJE` |
-| `id_conductor`, `condiciones_requeridas`, `descripcion` | Igual que [crear un viaje](#post-apiorganizacionesidviajes): mismo chofer vinculado y vehículo compatible |
+| `id_conductor`, `motivo`, `descripcion` | Igual que [crear un viaje](#post-apiorganizacionesidviajes): chofer vinculado con vehículo propio, `motivo` (1 a 120) y `descripcion` (1 a 500) **obligatorios**. Se copian a cada viaje generado (después cada viaje se edita por su cuenta). `condiciones_requeridas` ya no existe: se ignora |
 
 - **Ocurrencias salteadas:** las que no cumplen `ANTICIPACION_MINIMA_MINUTOS` (la misma regla que
   crear un viaje) no se crean y vuelven en `salteadas` con `motivo`: `PASADA` (ya pasó) o
@@ -5722,8 +6180,8 @@ cualquiera → `503` y **no se crea nada** (ni la serie ni ningún viaje).
       { "lat": -34.6037, "lng": -58.3816, "orden": 1, "id_lugar": 40, "direccion": "Ruta 8 km 50, Pilar", "lugar": { "id_lugar": 40, "nombre": "Deposito Pilar", "activo": true } },
       { "lat": -34.5895, "lng": -58.3974, "orden": 2, "id_lugar": null, "direccion": "Recoleta, CABA", "lugar": null }
     ],
-    "condiciones_requeridas": ["FRAGIL"],
     "descripcion": "Reparto diario",
+    "motivo": "Reparto diario Pilar",
     "estado": "ACTIVA",
     "fecha_baja": null,
     "creado_en": "2026-10-10T03:05:48.681Z",
@@ -5846,12 +6304,12 @@ formato que [`viaje:asignado`](#websocket--eventos-del-viaje-interno) (sin nombr
       "fecha_programada": "2026-10-11T12:00:00.000Z",
       "precio_estimado": 1026.388888888889,
       "descripcion": "Reparto diario",
+      "motivo": "Reparto diario Pilar",
       "id_serie": 38,
       "paradas": [
         { "id_parada": 2349, "orden": 1, "direccion": "Ruta 8 km 50, Pilar", "latitud": -34.6037, "longitud": -58.3816 },
         { "id_parada": 2350, "orden": 2, "direccion": "Recoleta, CABA", "latitud": -34.5895, "longitud": -58.3974 }
-      ],
-      "condiciones_requeridas": ["FRAGIL"]
+      ]
     },
     { "id_viaje": 1160, "…": "…" }
   ]
@@ -5861,6 +6319,332 @@ formato que [`viaje:asignado`](#websocket--eventos-del-viaje-interno) (sin nombr
 
 `viaje:asignado`, `viaje:editado` y los demás eventos del viaje traen ahora `id_serie` (`null` si el
 viaje no es de una serie).
+
+---
+
+<a id="precio-v2"></a>
+## Precio v2 de los viajes de PyME
+
+El precio de los viajes **internos** (de PyME) pasa a la **v2**, calibrada con 52 presupuestos
+reales de fleteros. El marketplace (`POST /api/viajes`, `POST /api/viajes/estimar-costo`, el cierre
+legacy) **no cambia**: sigue con las tarifas por zona y hora pico.
+
+### Versión de cada viaje
+
+- `version_precio`: `2` en todo viaje creado o editado desde este cambio; `null` en los viajes
+  anteriores (v1). Un viaje se **cierra, se muestra en vivo y se calcula siempre con la versión
+  con la que se estimó**: un `null` sigue con la fórmula vieja hasta el final.
+- `precio_parametros`: el **snapshot** de todos los parámetros y entradas con los que se estimó.
+  El precio medido y el vivo usan ese snapshot: cambiar la configuración no altera viajes ya
+  creados.
+- Editar un viaje v1 lo pasa a v2 (se recalcula aunque solo cambie el motivo).
+
+### La fórmula
+
+```
+h         = max(horas mínimas del servicio, horas subidas a la fracción de 30 min)
+tiempo    = mínimo del servicio + (h - horas mínimas) × precio hora del servicio
+            (+ h × ayudantes × hora de ayudante, salvo EQUIPO)
+distancia = km de ida × precio por km
+precio    = max(tiempo, distancia)           régimen TIEMPO si distancia <= tiempo
++ 10 % del tiempo si hay parada fuera de CABA, régimen TIEMPO y no es CAMION
++ 25 % del tiempo si alguna parada tiene acceso por ESCALERA
++ 25.000 por cada parada después de la segunda
+IVA 21 % sobre ese subtotal si el viaje lleva factura A (los peajes NO llevan IVA)
+total = subtotal + IVA + peajes, redondeado a $1.000 (mitades hacia arriba)
+rango = total −20 % / +30 %, redondeados igual
+```
+
+Los valores son configurables (variables `PRECIO_*`, ver `.env.example`). Todo en **pesos
+enteros**.
+
+- **Estimado** (crear, editar, serie, estimar-precio): km de ida = suma de los tramos de Google
+  (sin vuelta); horas = manejo con tránsito + 15 min por parada.
+- **Medido** (al cerrar): horas = reloj real desde la llegada a la parada 1 hasta el instante de
+  corte (`fecha_corte_precio`); km = distancia GPS hasta el corte. Si el GPS no es confiable (menos
+  de 10 pings, o menos del 50 % de la distancia de referencia) se usa la estimada y el desglose lo
+  dice en `entradas.fuente_km`: `GPS`, `ESTIMADA`, o `ESTIMADA_PARCIAL` en un cierre incompleto
+  (no llegó a la última, o se canceló en curso), que usa solo los km estimados de los tramos hasta
+  la última parada a la que llegó. El precio nunca sale 0 por falta de GPS.
+- **En vivo** (`costo-acumulado` y `costo:actualizar`): la misma fórmula con lo medido hasta ahora
+  (fallback a la distancia estimada completa).
+
+**En v2, `precio_estimado` y `precio_real` incluyen el IVA (si hay factura A) y los peajes.** El
+subtotal sin IVA, el IVA y los peajes van separados en el desglose (`subtotal_sin_iva`, `iva`,
+`peajes`, `fuente_peajes`).
+
+### El desglose v2
+
+`desglose_estimado` (respuesta de crear), `precio_estimado_desglose` y `precio_medido_desglose`
+(columnas del viaje), `desglose` de `costo-acumulado`, `costo:actualizar` y `viaje:finalizado`:
+
+```json
+{
+  "version": 2,
+  "servicio": "LIVIANO",
+  "horas": 0.70, "horas_facturables": 2,
+  "tiempo_base": 84000, "ayudantes": 1, "costo_ayudantes": 24000, "tiempo": 108000,
+  "km_ida": 4.32, "distancia": 19440, "regimen": "TIEMPO", "precio_base": 108000,
+  "recargo_provincia": 0, "recargo_escalera": 27000,
+  "paradas_extra": 0, "monto_paradas_extra": 0,
+  "subtotal_sin_iva": 135000, "factura_a": false, "iva": 0,
+  "peajes": 0, "fuente_peajes": "NINGUNA",
+  "peajes_detalle": { "google_ida": null, "factor_vuelta": 2, "multiplicador": 1, "google_total": null, "pyme": null, "usados": 0, "fuente": "NINGUNA", "incompleto": null, "error": false },
+  "ajuste_redondeo": 0, "total": 135000, "bajo": 108000, "alto": 176000,
+  "parametros": { "minimo": 84000, "minimo_horas": 2, "hora": 37500, "hora_ayudante": 12000, "km_ida": 4500, "...": "..." },
+  "entradas": { "km_ida": 4.32, "horas": 0.70, "servicio": "LIVIANO", "ayudantes": 1, "provincia": false, "escalera": true, "fuente_km": "GPS", "...": "..." }
+}
+```
+
+En el medido, `entradas` suma `fuente_km`, `km_gps`, `pings`, `referencia_km`, `km_estimados` y
+`horas_estimadas`.
+
+**Compatibilidad**: en v2 `zona` se sigue calculando; `tarifa_hora` = precio hora del servicio y
+`tarifa_km` = precio por km del snapshot; `tiempo_capital` y `distancia_provincia` quedan `null`
+(también al cerrar). No hay hora pico en v2.
+
+### Peajes: Google y lo que declara la PyME
+
+Los peajes se calculan **automáticamente con Google** (Routes API, `extraComputations: TOLLS`,
+pase `AR_TELEPASE`). Es **una sola llamada por cálculo**, aparte de las llamadas por tramo, con
+origen = primera parada, destino = última y el resto como intermedias. Sale a la hora de salida
+estimada del origen: **la tarifa depende de la franja horaria** (Belgrano → La Plata: ARS 6.483,84
+de ida a las 08:00 y 5.187,06 a las 14:00).
+
+- **Monto de Google** = peaje de **ida** × `PRECIO_PEAJES_FACTOR_VUELTA` (2) ×
+  `PRECIO_PEAJES_MULTIPLICADOR_<SERVICIO>` (LIVIANO 1, EQUIPO 1, CAMION 2), redondeado a pesos.
+  Google cotiza un auto; el multiplicador lleva a la categoría del vehículo.
+- **Prioridad**: lo declarado por la PyME (`peajes_estimados`, total del viaje) **gana siempre**,
+  después Google, si no 0. `fuente_peajes`: `PYME` | `GOOGLE` | `NINGUNA`. Google se pide igual
+  aunque la PyME declare (queda el dato para comparar).
+  - Google respondió que la ruta no tiene peajes → 0 con fuente `GOOGLE`.
+  - Un peaje con tarifa desconocida (u otra moneda que ARS) → se usa lo conocido e `incompleto: true`.
+  - Si la llamada de peajes **falla** (timeout, error, cuota) **no bloquea** (no hay 503): el viaje
+    se crea o estima sin peajes de Google, `fuente` `NINGUNA` (o `PYME`) y `error: true`.
+  - Con `PEAJES_GOOGLE_HABILITADO=false` o `MAPS_PROVIDER=legacy` no se llama: `NINGUNA`, `error: false`.
+- **Cuándo se calculan**: crear, crear serie (**una** llamada por serie, con la primera ocurrencia;
+  el resultado se copia a todos sus viajes) y estimar-precio. Editar llama a Google solo si cambian
+  las paradas o la fecha; si cambia el tipo de servicio se recalcula el monto con el multiplicador
+  nuevo **sin llamar**. Cierre, medido y vivo usan los peajes del snapshot (no se recalculan con la
+  ruta real).
+- **Cache**: el resultado crudo de Google se guarda en Redis por `PRECIO_PEAJES_CACHE_SEGUNDOS`
+  (900), por paradas (5 decimales) + franja de 1 hora (hora argentina) de la salida. Así
+  `estimar-precio` y crear el mismo viaje con la misma fecha hacen **una** sola llamada.
+
+Campos nuevos (la PyME y el admin; **el chofer nunca los recibe**):
+- Viaje: `peajes_google_ida` (entero, pesos: el crudo de **ida** de Google, sin factores; `null` si
+  no se calculó) y `peajes_google_incompleto` (boolean o `null`).
+- Parada: `peajes_google_tramo` (peaje de ida del tramo que **llega** a esa parada; `null` en la
+  primera, si no se calculó o si la tarifa del tramo es desconocida).
+- Desglose (estimado, medido, `desglose_estimado` de crear, `costo-acumulado`, `viaje:finalizado` a
+  la PyME): `peajes` sigue siendo el **entero** usado y se suma `peajes_detalle`:
+
+```json
+{ "google_ida": 5187, "factor_vuelta": 2, "multiplicador": 1, "google_total": 10374, "pyme": null, "usados": 10374, "fuente": "GOOGLE", "incompleto": false, "error": false }
+```
+
+Ejemplo (Belgrano → La Plata, LIVIANO, mañana 14:00, sin factura A): 68,2 km de ida → régimen
+DISTANCIA 307.080; peajes 5.187 × 2 × 1 = 10.374; total **$317.000**.
+
+### Datos que declara la PyME (crear y editar viaje, crear serie, estimar-precio)
+
+Todo **opcional** (el front actual no lo manda). Si no viene, se guarda `null` ("no declarado"),
+el cálculo usa el default y el snapshot registra el valor usado. En **editar**, `null` borra lo
+declarado.
+
+| Campo | Tipo | Default de cálculo | Reglas |
+|---|---|---|---|
+| `tipo_servicio` | `LIVIANO` \| `EQUIPO` \| `CAMION` | `LIVIANO` | |
+| `ayudantes` | entero | 0 (EQUIPO: 2) | LIVIANO y CAMION: 0 a 1. EQUIPO: siempre 2 (otro valor → 400) |
+| `factura_a` | boolean | el de la PyME (`factura_a_por_defecto`), si no `false` | |
+| `peajes_estimados` | entero ≥ 0, pesos | 0 | **Total de peajes del viaje (ida y vuelta)** en pesos; se suma tal cual (no se multiplica) |
+| `tipo_carga` | `GENERAL` \| `REFRIGERADA` \| `PELIGROSA` \| `FRAGIL` | — | no entra en la fórmula |
+| `bultos` | entero 1 a 10.000 | — | no entra en la fórmula |
+| `peso_kg` | número > 0 hasta 45.000 | — | no entra en la fórmula |
+| `volumen_m3` | número > 0 hasta 120 | — | no entra en la fórmula |
+| `pallets` | entero 0 a 60 | — | no entra en la fórmula |
+| `valor_declarado` | entero 0 a 2.000.000.000 | — | no entra en la fórmula |
+
+Por **parada** (en `paradas[]`, con coordenadas o con `id_lugar`):
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `acceso` | `PLANTA_BAJA` \| `ESCALERA` \| `ASCENSOR` | default de cálculo `PLANTA_BAJA`. Con `id_lugar` y sin `acceso`, se copian `acceso` y `pisos` del lugar (snapshot) |
+| `pisos` | entero 0 a 60 | obligatorio si `acceso` es `ESCALERA` o `ASCENSOR` |
+| `operacion` | `CARGA` \| `DESCARGA` \| `CARGA_Y_DESCARGA` | opcional |
+
+Errores nuevos (400):
+- `Con el servicio EQUIPO los ayudantes son siempre 2`
+- `Con el servicio LIVIANO los ayudantes pueden ser como máximo 1` (o `CAMION`)
+- `Si alguna parada tiene acceso por escalera, el viaje necesita al menos 1 ayudante o el servicio EQUIPO`
+- `pisos es obligatorio si el acceso es ESCALERA o ASCENSOR`
+
+Editar valida el **estado resultante** (lo guardado + lo que llega) y recalcula el precio si
+cambian paradas, fecha o cualquiera de estos datos. Si solo cambian estos datos no se llama a
+Google (se usan los estimados y los peajes de Google guardados). La regla de reconfirmación no cambia (CONFIRMADO →
+ASIGNADO).
+
+Otros campos nuevos:
+- `PUT /api/organizaciones/:id` (RESPONSABLE): `factura_a_por_defecto` (boolean o `null`). Se
+  devuelve en `GET` / `PUT` de la PyME.
+- Lugares: `acceso_por_defecto` y `pisos_por_defecto` al crear / editar / listar (mismas reglas).
+- Series: los mismos datos en la serie y en la plantilla de paradas; se copian a cada viaje.
+
+### POST /api/organizaciones/:id/viajes/estimar-precio
+
+Cualquier miembro; rate limit MAPS (el mismo de crear). PyME SUSPENDIDA → 403. **No crea nada.**
+
+Body: el de crear (`paradas` con coordenadas o `id_lugar`, y los datos de arriba);
+`fecha_programada` opcional (sin fecha se estima saliendo ahora); `id_conductor`, `motivo` y
+`descripcion` no hacen falta.
+
+Respuesta 200:
+
+```json
+{
+  "version_precio": 2,
+  "zona": "CABA",
+  "total": 136000, "bajo": 109000, "alto": 177000,
+  "desglose": { "version": 2, "...": "..." },
+  "peajes": { "pyme": 1200, "google": 10374, "google_ida": 5187, "factor_vuelta": 2, "multiplicador": 1, "google_total": 10374, "google_incompleto": false, "incompleto": false, "error": false, "usados": 1200, "fuente": "PYME" },
+  "estimado": { "manejo_horas": 0.2, "peon_horas": 1, "total_horas": 1.2, "distancia_km": 4.3, "horas_precio": 0.7, "inicio_estimado": "...", "fin_estimado": "..." },
+  "tramos": [{ "orden": 2, "manejo_estimado_min": 12, "manejo_sin_transito_min": 11, "distancia_estimada_km": 4.3, "...": "..." }]
+}
+```
+
+`peajes.google` es el monto de Google **ya con vuelta y multiplicador** (comparable con `pyme`);
+`google_ida` es el crudo de ida. `google_incompleto` queda como alias de `incompleto`. Ver
+[Peajes](#peajes-google-y-lo-que-declara-la-pyme).
+
+### Columnas nuevas del viaje y de la parada
+
+En la fila del viaje (listas y detalle de la PyME, admin): `version_precio`, `precio_parametros`,
+`precio_estimado_desglose`, `precio_estimado_min`, `precio_estimado_max`, `precio_medido`,
+`precio_medido_desglose`, lo declarado (`tipo_servicio`, `ayudantes`, `factura_a`,
+`peajes_estimados`, `tipo_carga`, `bultos`, `peso_kg`, `volumen_m3`, `pallets`,
+`valor_declarado`), `fuente_peajes`, `gps_puntos` y `gps_mayor_hueco_segundos` (calidad del GPS al
+cerrar o cancelar en curso) y `vehiculo_snapshot` (copia del vehículo al confirmar).
+
+En cada parada: `acceso`, `pisos`, `operacion`, `distancia_real_km` (GPS del tramo que termina en
+esa parada), `manejo_sin_transito_horas` y su `manejo_sin_transito_min` (tramo sin tránsito, de
+Google).
+
+Cancelado en curso: el precio medido parcial se registra solo en el historial de precios
+(`precio_real` sigue `null`).
+
+### Feedback del precio pagado
+
+Para recalibrar: la PyME carga cuánto le pagó al chofer. RESPONSABLE o MIEMBRO de la PyME del
+viaje; el chofer no tiene acceso (403).
+
+**PUT /api/organizaciones/:id/viajes/:idViaje/precio-pagado** — crea (201) o actualiza (200).
+
+```json
+{ "monto": 250000, "incluye_iva": true, "monto_peajes": 3000, "metodo_pago": "TRANSFERENCIA", "ayudantes_reales": 1, "comentario": "Pagado al chofer" }
+```
+
+| Campo | Reglas |
+|---|---|
+| `monto` | obligatorio, entero > 0, hasta `FEEDBACK_PRECIO_MONTO_MAX` (100.000.000) |
+| `incluye_iva` | obligatorio, boolean |
+| `monto_peajes` | opcional, entero ≥ 0 |
+| `metodo_pago` | opcional, `EFECTIVO` \| `TRANSFERENCIA` \| `OTRO` |
+| `ayudantes_reales` | opcional, entero 0 a 10 |
+| `comentario` | opcional, 1 a 500 caracteres |
+
+PUT reemplaza: lo opcional que no llega queda `null`. Solo viajes `FINALIZADO` (también el
+finalizado incompleto) → si no, 400 `Solo se puede cargar el precio pagado de un viaje
+finalizado`. Editable hasta `FEEDBACK_PRECIO_EDICION_DIAS` (30) días desde el fin del viaje
+(`fecha_corte_precio`) → después, 409 `El plazo para cargar el precio pagado vencio: se puede
+cargar hasta 30 dias despues del fin del viaje`. Dos PUT simultáneos nunca crean dos filas: uno
+crea (201) y el otro actualiza (200).
+
+Respuesta (PUT y GET):
+
+```json
+{
+  "id_viaje": 3434,
+  "precio_pagado": { "monto": 250000, "incluye_iva": true, "monto_peajes": 3000, "metodo_pago": "TRANSFERENCIA", "ayudantes_reales": 1, "comentario": "Pagado al chofer", "id_usuario": 1810, "creado_en": "...", "actualizado_en": "...", "ediciones": 0 },
+  "precio_pagado_pendiente": false,
+  "editable": true,
+  "editable_hasta": "2026-12-13T00:13:13.743Z",
+  "creado": true
+}
+```
+
+**GET /api/organizaciones/:id/viajes/:idViaje/precio-pagado** — lo mismo (sin `creado`);
+`precio_pagado: null` si todavía no se cargó.
+
+**GET /api/organizaciones/:id/viajes/precio-pagado/pendientes?page=&limit=** — finalizados dentro
+de la ventana y sin feedback, del más reciente al más viejo (`limit` hasta 200):
+
+```json
+{ "total": 3, "page": 1, "limit": 50, "viajes": [
+  { "id_viaje": 3441, "fecha_programada": "...", "fecha_fin": "...", "editable_hasta": "...", "motivo": "...",
+    "origen": "Plaza de Mayo, CABA", "destino": "Recoleta, CABA", "cantidad_paradas": 2,
+    "version_precio": 2, "precio_estimado": 84000, "rango": { "bajo": 67000, "alto": 109000 }, "precio_real": 84000 } ] }
+```
+
+En la lista y el detalle de viajes de la PyME: `precio_pagado` (el objeto, o `null`) y
+`precio_pagado_pendiente` (true si está FINALIZADO, dentro de la ventana y sin feedback).
+`viaje:finalizado` a la PyME suma `precio_pagado_pendiente: true`.
+
+### GET /api/admin/precios/dataset (ADMIN)
+
+El dataset para recalibrar: una fila por viaje **v2 FINALIZADO**, con lo declarado, lo usado, lo
+medido, los peajes (Google, PyME y pagados), el estimado con su rango, el medido, lo pagado y los
+parámetros. Query: `page`, `limit` (hasta 1000, default 200), `desde` / `hasta` (sobre el fin del
+viaje) y `formato=csv` (descarga `text/csv`, una página por pedido; `X-Total-Count` con el total).
+JSON: `{ total, page, limit, viajes: [fila] }`. Columnas: las de `COLUMNAS_DATASET` en
+`src/controllers/admin-precios.controller.js` (`id_viaje`, `servicio`, `km_estimado`, `km_medido`,
+`fuente_km`, `peajes_google` (con vuelta y multiplicador), `peajes_google_ida`,
+`peajes_google_incompleto`, `peajes_google_error`, `peajes_pyme`, `fuente_peajes`, `peajes_pagados`,
+`estimado_total`, `medido_total`, `pagado_monto`, `parametros`, ...).
+
+### El chofer no ve precios (ni datos personales de la PyME)
+
+En los viajes de PyME el chofer deja de recibir todo precio, peaje y tarifa, y todo dato personal
+de otros usuarios. La PyME y el admin siguen recibiendo todo.
+
+- `GET /api/choferes/viajes` y `/:id`: **lista blanca** de campos. Ya no trae `precio_estimado`,
+  `precio_real`, `tarifa_hora`, `tarifa_km`, `tiempo_capital`, `distancia_provincia`,
+  `id_creador`, `id_cliente`, `cancelado_por_admin_id`, `creador` ni `historial_estados[].id_usuario`;
+  nunca trae las columnas nuevas de precio (`version_precio`, `precio_*`, `peajes_estimados`,
+  `fuente_peajes`, `peajes_google_ida`, `peajes_google_incompleto`) ni el feedback. Las paradas
+  también van por **lista blanca**: nunca traen `id_lugar` ni `peajes_google_tramo`. Sí trae lo operativo nuevo: `tipo_servicio`, `ayudantes`,
+  `factura_a`, la carga, `vehiculo_snapshot` y `acceso` / `pisos` / `operacion` por parada.
+- `GET /api/viajes/:id` de un viaje interno: **la misma forma** que `GET /api/choferes/viajes/:id`.
+  Ya no trae `cliente` (la fila completa del usuario que creó el viaje), `empresa`, `calificacion`
+  ni el `conductor.usuario` completo (queda `{ id_conductor, id_usuario, nombre, apellido, telefono }`).
+- `GET /api/viajes/:id/costo-acumulado` de un viaje interno: **403** `El precio de un viaje de PyME
+  no esta disponible para el chofer` (la PyME usa su ruta).
+- `POST /api/choferes/viajes/:id/salir` (la última): sin `precio_real` (sigue `remito_url`).
+- `viaje:asignado`, `viaje:editado`, `serie:asignada`: al chofer sin `precio_estimado` (ni
+  `precio_estimado_min` / `max`); a la PyME, con los tres.
+- `viaje:finalizado`: al chofer sin `precio_real` ni `desglose`.
+- `costo:actualizar` y el `viaje:finalizado` con precio de un viaje interno van **solo** a la sala
+  de la PyME (`organizacion:{id}`); a `viaje:{id}` no se manda nada con precio.
+
+### Remito
+
+El remito PDF de **todo viaje de PyME que se cierre desde este cambio (v1 o v2) no lleva bloque de
+costo** (ni desglose ni TOTAL): es un comprobante de entrega. Un solo PDF, que el chofer sigue
+recibiendo por los mismos canales. La PyME ve el precio y el desglose en la app. Los remitos ya
+generados no se regeneran. El remito del marketplace no cambia.
+
+### Cambio de contrato
+
+| Quién | Qué cambia | ¿Rompe? |
+|---|---|---|
+| Web | `desglose_estimado` (crear), `desglose` de `costo-acumulado` / `costo:actualizar` / `viaje:finalizado`: forma v2 en viajes v2 (sin `precio_por_tiempo`, `tarifa_hora`, `es_hora_pico`, `fraccion_caba`) | **Sí**, si se leen esos campos |
+| Web | `precio_estimado` / `precio_real` en v2: pesos enteros, con IVA (si factura A) y peajes | No (mismo nombre) |
+| Web | `tiempo_capital` / `distancia_provincia` en v2: `null` | Leve |
+| Web | Remito sin bloque de costo | Sí (visual) |
+| Web | Campos y endpoints nuevos (Parte B, estimar-precio, precio pagado, `factura_a_por_defecto`, lugares) | No (aditivos) |
+| Web | Peajes de Google: `peajes.google` de estimar-precio con valor, `peajes_detalle` en el desglose, `peajes_google_ida` / `_incompleto` en el viaje y `peajes_google_tramo` en la parada; `fuente_peajes` puede ser `GOOGLE` | No (aditivos; `precio_estimado` ahora incluye los peajes de Google) |
+| Mobile | Detalle / lista del chofer, `GET /api/viajes/:id`, `salir` de la última, `viaje:asignado` / `editado` / `serie:asignada` / `finalizado`: sin precios ni datos del creador | **Sí**, si la app muestra precio o el creador |
+| Mobile | `GET /api/viajes/:id/costo-acumulado` de un viaje interno → 403 | **Sí** |
+| Mobile | Campos operativos nuevos (servicio, ayudantes, carga, acceso por parada) | No (aditivos) |
 
 ---
 

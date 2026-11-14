@@ -4,7 +4,13 @@ import type {
   CanjeCliente,
   Chofer,
   EdicionViajePyme,
+  EstimacionPrecio,
+  EstimarPrecioBody,
+  FinalizarViajeRespuesta,
   NuevoViajePyme,
+  PrecioPagadoBody,
+  PrecioPagadoPendientes,
+  PrecioPagadoRespuesta,
   GrupoViajeChofer,
   GrupoViajePyme,
   InvitacionCreada,
@@ -30,7 +36,10 @@ export const apiPyme = {
   crearOrganizacion: (b: { nombre: string; cuit: string; razon_social?: string; direccion?: string }) =>
     api.post<Organizacion>("/api/organizaciones", b),
   organizacion: (id: number) => api.get<Organizacion>(`/api/organizaciones/${id}`),
-  editarOrganizacion: (id: number, b: Partial<Pick<Organizacion, "nombre" | "cuit" | "razon_social" | "direccion">>) =>
+  editarOrganizacion: (
+    id: number,
+    b: Partial<Pick<Organizacion, "nombre" | "cuit" | "razon_social" | "direccion" | "factura_a_por_defecto">>
+  ) =>
     api.put<Organizacion>(`/api/organizaciones/${id}`, b),
   miembros: (id: number) => api.get<Miembro[]>(`/api/organizaciones/${id}/miembros`),
   cambiarRol: (id: number, idUsuario: number, rol: RolOrganizacion) =>
@@ -74,6 +83,22 @@ export const apiPyme = {
     ),
   remito: (id: number, idViaje: number) =>
     api.get<{ remito_url: string }>(`/api/organizaciones/${id}/viajes/${idViaje}/remito`),
+  /** Tarea 5: la PyME cierra un viaje cuyo chofer no tocó "Salir" (si `cierre.cierre_manual_habilitado`). */
+  finalizarViaje: (id: number, idViaje: number) =>
+    api.post<FinalizarViajeRespuesta>(`/api/organizaciones/${id}/viajes/${idViaje}/finalizar`, {}),
+
+  // Precio v2
+  /** Cotiza sin crear nada. Comparte el rate limit de rutas con crear y editar. */
+  estimarPrecio: (id: number, b: EstimarPrecioBody) =>
+    api.post<EstimacionPrecio>(`/api/organizaciones/${id}/viajes/estimar-precio`, b),
+  precioPagado: (id: number, idViaje: number) =>
+    api.get<PrecioPagadoRespuesta>(`/api/organizaciones/${id}/viajes/${idViaje}/precio-pagado`),
+  cargarPrecioPagado: (id: number, idViaje: number, b: PrecioPagadoBody) =>
+    api.put<PrecioPagadoRespuesta>(`/api/organizaciones/${id}/viajes/${idViaje}/precio-pagado`, b),
+  preciosPagadosPendientes: (id: number, page = 1, limit = 50) =>
+    api.get<PrecioPagadoPendientes>(
+      `/api/organizaciones/${id}/viajes/precio-pagado/pendientes?page=${page}&limit=${limit}`
+    ),
 
   // Lugares guardados (Paso 4)
   lugares: (id: number) => api.get<Lugar[]>(`/api/organizaciones/${id}/lugares`),

@@ -4,8 +4,16 @@ import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { api } from "@/lib/api";
 import { apiPyme } from "@/lib/api-pyme";
-import type { TiemposParada, TiemposViaje, ViajePyme } from "@/lib/types-pyme";
+import type {
+  CerradoPor,
+  DesglosePrecio,
+  DesglosePrecioV1,
+  TiemposParada,
+  TiemposViaje,
+  ViajePyme,
+} from "@/lib/types-pyme";
 import { getAuthToken } from "@/lib/firebase";
+import { reintentarSocket } from "@/lib/socket-reintento";
 import { BASE_URL, MOCK } from "@/lib/config";
 
 /** Umbrales (30 / 120 min por default) los define el backend al iniciar el viaje. */
@@ -15,30 +23,22 @@ export type Puntualidad = "A_TIEMPO" | "TARDE" | "MUY_TARDE";
 export type ViajeDetalle = ViajePyme;
 
 /**
- * Cómo se factura, según el contrato:
+ * Desglose v1 (viajes con `version_precio: null`):
  * - `tiempo_horas` / `distancia_km` son los **totales medidos** por GPS.
  * - `tiempo_capital` / `distancia_provincia` son la parte de esos totales que
  *   **efectivamente se cobra** (`null` = no se cobra por ese concepto).
  * En `MIXTO` van prorrateados por `fraccion_caba`; mostrar los totales como si
  * fueran lo facturado infla el número.
+ *
+ * Los viajes v2 traen otra forma (`version: 2`): ver `DesglosePrecioV2`.
  */
-export interface DesgloseCosto {
-  precio_por_tiempo: number | null;
-  precio_por_distancia: number | null;
-  tiempo_horas: number;
-  distancia_km: number;
-  tiempo_capital?: number | null;
-  distancia_provincia?: number | null;
-  /** Proporción de paradas dentro de CABA: `1` en CABA, `0` en PROVINCIA. */
-  fraccion_caba?: number;
-  tarifa_hora: number | null;
-  tarifa_km: number | null;
-  es_hora_pico: boolean;
-}
+export type DesgloseCosto = DesglosePrecioV1;
 
 export interface CostoAcumulado {
   precio_acumulado: number;
-  desglose: DesgloseCosto | null;
+  /** v1 o v2 según `version_precio` del viaje. */
+  desglose: DesglosePrecio | null;
+  version_precio?: 2 | null;
 }
 
 export interface UbicacionUpdate {
@@ -89,12 +89,16 @@ export interface ViajeCanceladoPayload {
 export interface ViajeFinalizadoPayload {
   id_viaje: number;
   precio_real: number;
-  /**
-   * El contrato dice que las magnitudes facturadas también viajan acá, pero el
-   * ejemplo del evento no las muestra: por eso son opcionales.
-   */
-  desglose: Omit<DesgloseCosto, "es_hora_pico">;
+  /** v1 o v2 según `version_precio`. */
+  desglose?: DesglosePrecio | null;
+  version_precio?: 2 | null;
   remito_url: string;
+  /** Tarea 5: quién lo cerró. Un cierre automático puede ser incompleto. */
+  cerrado_por?: CerradoPor | null;
+  incompleto?: boolean;
+  paradas_no_visitadas?: number[];
+  fecha_corte_precio?: string | null;
+  precio_pagado_pendiente?: boolean;
   /** Paso 3: duración separada en manejo y peón, y los tiempos de cada parada. */
   estimado?: TiemposViaje | null;
   real?: TiemposViaje | null;
@@ -163,9 +167,10 @@ export function useViajeActivo(id_viaje: number, orgId: number | null) {
             ? {
                 ...prev,
                 precio_acumulado: acc,
-                desglose: prev.desglose
-                  ? { ...prev.desglose, distancia_km: prev.desglose.distancia_km + 0.6 }
-                  : null,
+                desglose:
+                  prev.desglose && prev.desglose.version !== 2
+                    ? { ...prev.desglose, distancia_km: prev.desglose.distancia_km + 0.6 }
+                    : prev.desglose,
               }
             : null
         );
@@ -233,6 +238,7 @@ export function useViajeActivo(id_viaje: number, orgId: number | null) {
 
     let socket: Socket;
     let cancelled = false;
+    let cortarReintentos: (() => void) | undefined;
 
     /** Los eventos de la sala traen `id_viaje`: descarta los de otros viajes de la PyME. */
     const mio = (d: { id_viaje?: number }) => d.id_viaje === undefined || d.id_viaje === id_viaje;
@@ -258,6 +264,8 @@ export function useViajeActivo(id_viaje: number, orgId: number | null) {
           auth: { token: token ? `Bearer ${token}` : "" },
           transports: ["websocket", "polling"],
         });
+
+        cortarReintentos = reintentarSocket(socket);
 
         // Al reconectar se pudieron perder eventos (p. ej. `viaje:vencido`): se vuelve a leer.
         socket.on("connect", () => void refetch());
@@ -359,6 +367,29 @@ export function useViajeActivo(id_viaje: number, orgId: number | null) {
           setFinalizado(data);
           setEstado("FINALIZADO");
         });
+
+        // Tarea 5: se habilitó el cierre manual (por hora o por GPS): se relee para mostrar "Finalizar".
+        socket.on("viaje:cierre_habilitado", (data: { id_viaje: number }) => {
+          if (mio(data)) void refetch();
+        });
+
+        // Tarea 5: el GPS vio que el chofer se fue de una parada sin tocar "Salir".
+        socket.on(
+          "parada:salida_detectada",
+          (data: { id_viaje: number; orden: number; es_ultima: boolean; salida_detectada: string }) => {
+            if (!mio(data)) return;
+            void refetch();
+            setAlertas((prev) => [
+              {
+                id: `salida-${data.orden}-${Date.now()}`,
+                tipo: "parada",
+                mensaje: `El chofer salió de la parada ${data.orden} y todavía no tocó «Salir»`,
+                timestamp: Date.now(),
+              },
+              ...prev,
+            ]);
+          }
+        );
       } catch {
         // socket failure is non-fatal — REST data still displays
       }
@@ -368,9 +399,22 @@ export function useViajeActivo(id_viaje: number, orgId: number | null) {
 
     return () => {
       cancelled = true;
+      cortarReintentos?.();
       socket?.disconnect();
     };
   }, [id_viaje, orgId]);
 
-  return { viaje, costo, estado, ultimaPos, ruta, eta, alertas, finalizado, cancelado, loading, error };
+  /** Tras finalizar desde la web (Tarea 5) el evento también llega; esto no lo espera. */
+  async function recargar() {
+    if (orgId == null) return;
+    try {
+      const v = await apiPyme.viaje(orgId, id_viaje);
+      setViaje(v);
+      setEstado(v.estado);
+    } catch {
+      // best-effort
+    }
+  }
+
+  return { viaje, costo, estado, ultimaPos, ruta, eta, alertas, finalizado, cancelado, loading, error, recargar };
 }

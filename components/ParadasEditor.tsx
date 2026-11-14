@@ -4,7 +4,15 @@ import { useRef } from "react";
 import { MapPin, X } from "lucide-react";
 import AddressInput from "@/components/AddressInput";
 import Select from "@/components/Select";
-import { MAX_PARADAS, type Lugar, type ParadaNueva } from "@/lib/types-pyme";
+import { ACCESO_LABEL, OPERACION_LABEL } from "@/lib/precio-v2";
+import {
+  MAX_PARADAS,
+  type AccesoParada,
+  type DatosParadaDeclarados,
+  type Lugar,
+  type OperacionParada,
+  type ParadaNueva,
+} from "@/lib/types-pyme";
 
 /** Una parada del formulario: dirección libre (con coordenadas de Places) o un lugar guardado. */
 export interface ParadaForm {
@@ -15,7 +23,19 @@ export interface ParadaForm {
   /** Si viene, la parada se manda como `{ id_lugar }` y el backend copia dirección y coordenadas. */
   id_lugar?: number;
   nombreLugar?: string;
+  /** Precio v2. Vacío = no declarado (con un lugar guardado, el backend copia el del lugar). */
+  acceso?: AccesoParada | "";
+  /** Texto para poder dejarlo vacío. Obligatorio con ESCALERA o ASCENSOR. */
+  pisos?: string;
+  operacion?: OperacionParada | "";
 }
+
+const ACCESOS: AccesoParada[] = ["PLANTA_BAJA", "ESCALERA", "ASCENSOR"];
+const OPERACIONES: OperacionParada[] = ["CARGA", "DESCARGA", "CARGA_Y_DESCARGA"];
+const conPisos = (a: ParadaForm["acceso"]) => a === "ESCALERA" || a === "ASCENSOR";
+
+/** Hay alguna parada con escalera (exige ayudante o servicio EQUIPO). */
+export const hayEscalera = (paradas: ParadaForm[]) => paradas.some((p) => p.acceso === "ESCALERA");
 
 export const paradasVacias = (): ParadaForm[] => [
   { id: 1, direccion: "", lat: null, lng: null },
@@ -29,17 +49,32 @@ export function validarParadas(paradas: ParadaForm[]): string | null {
   if (paradas.some((p) => p.id_lugar == null && (p.lat === null || p.lng === null))) {
     return "Seleccioná cada dirección desde el menú de sugerencias para confirmar la ubicación.";
   }
+  for (const [i, p] of paradas.entries()) {
+    if (!conPisos(p.acceso)) continue;
+    const n = Number((p.pisos ?? "").trim());
+    if (!(p.pisos ?? "").trim() || !Number.isInteger(n) || n < 0 || n > 60) {
+      return `Parada ${i + 1}: con ${ACCESO_LABEL[p.acceso as AccesoParada].toLowerCase()} indicá los pisos (0 a 60).`;
+    }
+  }
   return null;
 }
 
 export const paradasCompletas = (paradas: ParadaForm[]) =>
   paradas.every((p) => p.id_lugar != null || (p.lat !== null && p.lng !== null));
 
-/** Body de las paradas: `{ id_lugar }` o coordenadas, nunca las dos cosas. */
+/** Body de las paradas: `{ id_lugar }` o coordenadas, nunca las dos cosas, más lo declarado. */
 export function paradasAEnvio(paradas: ParadaForm[]): ParadaNueva[] {
-  return paradas.map((p) =>
-    p.id_lugar != null ? { id_lugar: p.id_lugar } : { lat: p.lat!, lng: p.lng!, direccion: p.direccion.trim() }
-  );
+  return paradas.map((p) => {
+    const declarado: DatosParadaDeclarados = {};
+    if (p.acceso) {
+      declarado.acceso = p.acceso;
+      if (conPisos(p.acceso)) declarado.pisos = Number(p.pisos);
+    }
+    if (p.operacion) declarado.operacion = p.operacion;
+    return p.id_lugar != null
+      ? { id_lugar: p.id_lugar, ...declarado }
+      : { lat: p.lat!, lng: p.lng!, direccion: p.direccion.trim(), ...declarado };
+  });
 }
 
 /**
@@ -50,10 +85,13 @@ export default function ParadasEditor({
   paradas,
   onChange,
   lugares = [],
+  conDetalle = true,
 }: {
   paradas: ParadaForm[];
   onChange: (fn: (prev: ParadaForm[]) => ParadaForm[]) => void;
   lugares?: Lugar[];
+  /** Acceso, pisos y operación por parada (Precio v2). */
+  conDetalle?: boolean;
 }) {
   const nextIdRef = useRef(100);
   const alTope = paradas.length >= MAX_PARADAS;
@@ -86,7 +124,8 @@ export default function ParadasEditor({
             const isDestino = idx === paradas.length - 1;
             const dotColor = isOrigen ? "var(--accent)" : isDestino ? "var(--ink)" : "var(--ink-3)";
             return (
-              <div key={parada.id} style={{ display: "flex", alignItems: "center", gap: 10, position: "relative" }}>
+              <div key={parada.id}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, position: "relative" }}>
                 <div
                   style={{
                     width: 20,
@@ -143,6 +182,37 @@ export default function ParadasEditor({
                     ×
                   </button>
                 )}
+              </div>
+              {conDetalle && (
+                <div className="parada-detalle">
+                  <Select
+                    className="parada-detalle__select"
+                    ariaLabel={`Acceso a la parada ${idx + 1}`}
+                    value={parada.acceso ?? ""}
+                    placeholder={parada.id_lugar != null ? "Acceso: el del lugar" : "Acceso: sin indicar"}
+                    onChange={(a) => actualizar(parada.id, { acceso: a, pisos: conPisos(a) ? parada.pisos ?? "" : "" })}
+                    opciones={ACCESOS.map((a) => ({ value: a, label: ACCESO_LABEL[a] }))}
+                  />
+                  {conPisos(parada.acceso) && (
+                    <input
+                      className="input input--sm parada-detalle__pisos"
+                      inputMode="numeric"
+                      aria-label={`Pisos de la parada ${idx + 1}`}
+                      placeholder="Pisos"
+                      value={parada.pisos ?? ""}
+                      onChange={(e) => actualizar(parada.id, { pisos: e.target.value })}
+                    />
+                  )}
+                  <Select
+                    className="parada-detalle__select"
+                    ariaLabel={`Operación en la parada ${idx + 1}`}
+                    value={parada.operacion ?? ""}
+                    placeholder="Operación: sin indicar"
+                    onChange={(o) => actualizar(parada.id, { operacion: o })}
+                    opciones={OPERACIONES.map((o) => ({ value: o, label: OPERACION_LABEL[o] }))}
+                  />
+                </div>
+              )}
               </div>
             );
           })}

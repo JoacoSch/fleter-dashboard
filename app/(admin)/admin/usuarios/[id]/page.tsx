@@ -56,8 +56,8 @@ export default function AdminUsuarioDetallePage() {
           <div className="card span-6">
             <p className="metric__label">Conductor</p>
             <dl className="admin-dl">
-              <div><dt>Licencia</dt><dd>{u.conductor.nro_licencia}</dd></div>
-              <div><dt>Vence</dt><dd>{fmtDate(u.conductor.licencia_vencimiento)}</dd></div>
+              <div><dt>Licencia</dt><dd>{u.conductor.nro_licencia ?? "Sin cargar"}</dd></div>
+              <div><dt>Vence</dt><dd>{u.conductor.licencia_vencimiento ? fmtDate(u.conductor.licencia_vencimiento) : "—"}</dd></div>
               <div><dt>Calificación</dt><dd>{u.conductor.calificacion_promedio ?? "—"}</dd></div>
             </dl>
           </div>

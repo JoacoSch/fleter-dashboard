@@ -20,6 +20,8 @@ export interface Organizacion {
   cuit: string;
   razon_social: string | null;
   direccion: string | null;
+  /** Precio v2: si los viajes llevan factura A cuando no se declara. `null` = no definido (→ `false`). */
+  factura_a_por_defecto?: boolean | null;
   estado: EstadoOrganizacion;
   creado_en: string;
   actualizado_en: string;
@@ -105,6 +107,14 @@ export interface TiemposParada {
   salida_estimada?: string | null;
   llegada_real?: string | null;
   salida_real?: string | null;
+  /** Tarea 5: salida detectada por GPS (primer ping afuera), aunque el chofer no haya tocado "Salir". */
+  salida_detectada?: string | null;
+  /** Tarea 5: de dónde salió `salida_real`. */
+  origen_salida?: "CHOFER" | "GPS" | null;
+  /** Tarea 5: el viaje se cerró solo sin que el chofer llegara a esta parada. */
+  no_visitada?: boolean;
+  /** Tarea 5: `false` = el viaje terminó sin salida ni peón medido; `null` = no llegó o sigue ahí. */
+  peon_medido?: boolean | null;
   peon_estimado_min?: number | null;
   manejo_estimado_min?: number | null;
   distancia_estimada_km?: number | null;
@@ -132,6 +142,10 @@ export interface ParadaPyme extends TiemposParada {
   /** Sólo PyME; el chofer nunca recibe `id_lugar` ni `lugar`. */
   id_lugar?: number | null;
   lugar?: LugarDeParada | null;
+  /** Precio v2: lo declarado de la parada (`null` = no declarado). */
+  acceso?: AccesoParada | null;
+  pisos?: number | null;
+  operacion?: OperacionParada | null;
 }
 
 /** Bloque `estimado` / `real` de un viaje (Paso 3), en horas y km. */
@@ -140,6 +154,8 @@ export interface TiemposViaje {
   peon_horas: number;
   total_horas: number;
   distancia_km: number | null;
+  /** Tarea 5, sólo en `real`: `false` si alguna parada visitada quedó sin peón medido. */
+  peon_completo?: boolean;
 }
 
 export interface HistorialEstado {
@@ -160,9 +176,13 @@ export interface ViajePyme {
   estado: EstadoViaje;
   zona: string;
   fecha_programada: string;
+  /** Para qué es el viaje (1 a 120). `null` en viajes anteriores al 20-10-2026. */
+  motivo?: string | null;
+  /** Las indicaciones para el chofer (1 a 500). Obligatoria desde el 20-10-2026. */
   descripcion: string | null;
-  precio_estimado: number | null;
-  precio_real: number | null;
+  /** El chofer no recibe precios (Precio v2): en sus rutas no viene. En v2 incluye IVA y peajes. */
+  precio_estimado?: number | null;
+  precio_real?: number | null;
   metodo_cobro: "CALCULO_PLATAFORMA";
   fecha_confirmacion: string | null;
   fecha_rechazo: string | null;
@@ -172,7 +192,8 @@ export interface ViajePyme {
   puntualidad_inicio: string | null;
   paradas: ParadaPyme[];
   organizacion: { id_organizacion: number; nombre: string; cuit: string };
-  creador: { id_usuario: number; nombre: string; apellido: string };
+  /** Sólo PyME: el chofer ya no recibe datos del creador (Precio v2). */
+  creador?: { id_usuario: number; nombre: string; apellido: string };
   conductor: {
     id_conductor: number;
     id_usuario: number;
@@ -190,7 +211,6 @@ export interface ViajePyme {
     tipo_vehiculo: string;
   } | null;
   historial_estados: HistorialEstado[];
-  condiciones_requeridas: string[];
   duracion_estimada: number | null;
   duracion_real: number | null;
   /** Paso 3. `null` en viajes anteriores. */
@@ -204,6 +224,254 @@ export interface ViajePyme {
   remito_url: string | null;
   /** Sólo en el detalle. `[lng, lat][]`. */
   ruta_planeada?: [number, number][] | null;
+
+  // ── Tarea 5: cierre sin "Salir" ──
+  cierre?: CierreViaje | null;
+  cerrado_por?: CerradoPor | null;
+  fecha_corte_precio?: string | null;
+
+  // ── Precio v2 (sólo PyME y admin, salvo lo operativo) ──
+  /** `2` desde el Precio v2; `null` en viajes anteriores (se siguen calculando con la v1). */
+  version_precio?: 2 | null;
+  precio_estimado_min?: number | null;
+  precio_estimado_max?: number | null;
+  precio_estimado_desglose?: DesglosePrecio | null;
+  precio_medido?: number | null;
+  precio_medido_desglose?: DesglosePrecio | null;
+  fuente_peajes?: FuentePeajes | null;
+  peajes_google_ida?: number | null;
+  peajes_google_incompleto?: boolean | null;
+  precio_pagado?: PrecioPagado | null;
+  precio_pagado_pendiente?: boolean;
+  /** Copia del vehículo al confirmar. */
+  vehiculo_snapshot?: Record<string, unknown> | null;
+  // Lo declarado por la PyME (operativo: también lo ve el chofer).
+  tipo_servicio?: TipoServicio | null;
+  ayudantes?: number | null;
+  factura_a?: boolean | null;
+  peajes_estimados?: number | null;
+  tipo_carga?: TipoCarga | null;
+  bultos?: number | null;
+  peso_kg?: number | null;
+  volumen_m3?: number | null;
+  pallets?: number | null;
+  valor_declarado?: number | null;
+}
+
+// ── Tarea 5: cierre sin "Salir" ────────────────────────────────────────
+
+export type CerradoPor = "CHOFER" | "ORGANIZACION" | "AUTOMATICO";
+
+/** Bloque `cierre` de las listas y el detalle (PyME y chofer). */
+export interface CierreViaje {
+  cerrado_por: CerradoPor | null;
+  incompleto: boolean;
+  /** Desde cuándo la PyME puede finalizar. `null` si el chofer no llegó a la última o no está en curso. */
+  cierre_manual_desde: string | null;
+  cierre_manual_habilitado: boolean;
+  motivo_habilitacion: "TIEMPO" | "GPS" | null;
+  hora_prevista_fin: string | null;
+  /** Salida detectada de la **última** parada. */
+  salida_detectada: string | null;
+  cierre_automatico_en: string | null;
+  fecha_corte_precio: string | null;
+}
+
+/** Respuesta de `POST /api/organizaciones/:id/viajes/:idViaje/finalizar`. */
+export interface FinalizarViajeRespuesta {
+  mensaje: string;
+  id_viaje: number;
+  estado: "FINALIZADO";
+  cerrado_por: "ORGANIZACION";
+  precio_real: number;
+  remito_url: string | null;
+  salida_real: string | null;
+  origen_salida: "GPS" | null;
+  peon_medido: boolean;
+  fecha_corte_precio: string;
+  estimado?: TiemposViaje | null;
+  real?: TiemposViaje | null;
+}
+
+// ── Precio v2 ──────────────────────────────────────────────────────────
+
+export type TipoServicio = "LIVIANO" | "EQUIPO" | "CAMION";
+export type TipoCarga = "GENERAL" | "REFRIGERADA" | "PELIGROSA" | "FRAGIL";
+export type AccesoParada = "PLANTA_BAJA" | "ESCALERA" | "ASCENSOR";
+export type OperacionParada = "CARGA" | "DESCARGA" | "CARGA_Y_DESCARGA";
+export type FuentePeajes = "PYME" | "GOOGLE" | "NINGUNA";
+
+/**
+ * Datos que declara la PyME al crear o editar un viaje, una serie o al cotizar. Todos opcionales: si
+ * no vienen, el backend guarda `null` y calcula con el default. En **editar**, `null` borra lo declarado.
+ */
+export interface DatosDeclarados {
+  tipo_servicio?: TipoServicio | null;
+  /** LIVIANO y CAMION: 0 a 1. EQUIPO: siempre 2. */
+  ayudantes?: number | null;
+  factura_a?: boolean | null;
+  /** Total de peajes del viaje (ida y vuelta), pesos enteros. Gana sobre Google. */
+  peajes_estimados?: number | null;
+  tipo_carga?: TipoCarga | null;
+  bultos?: number | null;
+  peso_kg?: number | null;
+  volumen_m3?: number | null;
+  pallets?: number | null;
+  valor_declarado?: number | null;
+}
+
+/** Lo declarado de una parada. `pisos` es obligatorio con ESCALERA o ASCENSOR. */
+export interface DatosParadaDeclarados {
+  acceso?: AccesoParada | null;
+  pisos?: number | null;
+  operacion?: OperacionParada | null;
+}
+
+export interface PeajesDetalle {
+  google_ida: number | null;
+  factor_vuelta: number;
+  multiplicador: number;
+  google_total: number | null;
+  pyme: number | null;
+  usados: number;
+  fuente: FuentePeajes;
+  incompleto: boolean | null;
+  error: boolean;
+}
+
+/**
+ * Desglose del precio v2 (`version: 2`). El backend lo calcula; la web sólo lo muestra. Recortado a
+ * lo que se usa: trae también `parametros` y `entradas`.
+ */
+export interface DesglosePrecioV2 {
+  version: 2;
+  servicio: TipoServicio;
+  horas: number;
+  horas_facturables: number;
+  tiempo_base: number;
+  ayudantes: number;
+  costo_ayudantes: number;
+  tiempo: number;
+  km_ida: number;
+  distancia: number;
+  regimen: "TIEMPO" | "DISTANCIA";
+  precio_base: number;
+  recargo_provincia: number;
+  recargo_escalera: number;
+  paradas_extra: number;
+  monto_paradas_extra: number;
+  subtotal_sin_iva: number;
+  factura_a: boolean;
+  iva: number;
+  peajes: number;
+  fuente_peajes: FuentePeajes;
+  peajes_detalle?: PeajesDetalle;
+  ajuste_redondeo: number;
+  total: number;
+  bajo: number;
+  alto: number;
+  entradas?: { fuente_km?: "GPS" | "ESTIMADA" | "ESTIMADA_PARCIAL"; [k: string]: unknown };
+}
+
+/** v1 (viajes viejos y marketplace): la forma de siempre. */
+export interface DesglosePrecioV1 {
+  version?: undefined;
+  precio_por_tiempo: number | null;
+  precio_por_distancia: number | null;
+  tiempo_horas: number;
+  distancia_km: number;
+  tiempo_capital?: number | null;
+  distancia_provincia?: number | null;
+  fraccion_caba?: number;
+  tarifa_hora: number | null;
+  tarifa_km: number | null;
+  es_hora_pico?: boolean;
+}
+
+export type DesglosePrecio = DesglosePrecioV1 | DesglosePrecioV2;
+
+export const esDesgloseV2 = (d: DesglosePrecio | null | undefined): d is DesglosePrecioV2 =>
+  !!d && (d as DesglosePrecioV2).version === 2;
+
+/** Respuesta de `POST /api/organizaciones/:id/viajes/estimar-precio`. No crea nada. */
+export interface EstimacionPrecio {
+  version_precio: 2;
+  zona: string;
+  total: number;
+  bajo: number;
+  alto: number;
+  desglose: DesglosePrecioV2;
+  peajes: {
+    pyme: number | null;
+    google: number | null;
+    google_ida: number | null;
+    usados: number;
+    fuente: FuentePeajes;
+    incompleto: boolean | null;
+    error: boolean;
+  };
+  estimado?: TiemposViaje & { horas_precio?: number; inicio_estimado?: string; fin_estimado?: string };
+}
+
+/** Body de `estimar-precio`: el de crear, sin chofer, motivo ni descripción; fecha opcional. */
+export type EstimarPrecioBody = DatosDeclarados & { paradas: ParadaNueva[]; fecha_programada?: string };
+
+// ── Feedback del precio pagado ─────────────────────────────────────────
+
+export type MetodoPago = "EFECTIVO" | "TRANSFERENCIA" | "OTRO";
+
+export interface PrecioPagado {
+  monto: number;
+  incluye_iva: boolean;
+  monto_peajes: number | null;
+  metodo_pago: MetodoPago | null;
+  ayudantes_reales: number | null;
+  comentario: string | null;
+  id_usuario?: number;
+  creado_en?: string;
+  actualizado_en?: string;
+  ediciones?: number;
+}
+
+/** Body de `PUT .../precio-pagado`. PUT reemplaza: lo opcional que no llega queda `null`. */
+export interface PrecioPagadoBody {
+  monto: number;
+  incluye_iva: boolean;
+  monto_peajes?: number;
+  metodo_pago?: MetodoPago;
+  ayudantes_reales?: number;
+  comentario?: string;
+}
+
+export interface PrecioPagadoRespuesta {
+  id_viaje: number;
+  precio_pagado: PrecioPagado | null;
+  precio_pagado_pendiente: boolean;
+  editable: boolean;
+  editable_hasta: string | null;
+  creado?: boolean;
+}
+
+export interface PrecioPagadoPendiente {
+  id_viaje: number;
+  fecha_programada: string;
+  fecha_fin: string;
+  editable_hasta: string;
+  motivo: string | null;
+  origen: string | null;
+  destino: string | null;
+  cantidad_paradas: number;
+  version_precio: 2 | null;
+  precio_estimado: number | null;
+  rango: { bajo: number; alto: number } | null;
+  precio_real: number | null;
+}
+
+export interface PrecioPagadoPendientes {
+  total: number;
+  page: number;
+  limit: number;
+  viajes: PrecioPagadoPendiente[];
 }
 
 export type GrupoViajePyme = "activos" | "en_curso" | "historial";
@@ -215,8 +483,11 @@ export interface ParadaCoords {
   direccion?: string;
 }
 
-/** Una parada se manda con coordenadas o con un lugar guardado (Paso 4), nunca las dos cosas. */
-export type ParadaNueva = ParadaCoords | { id_lugar: number };
+/**
+ * Una parada se manda con coordenadas o con un lugar guardado (Paso 4), nunca las dos cosas. Con
+ * `id_lugar` y sin `acceso`, el backend copia el acceso y los pisos del lugar.
+ */
+export type ParadaNueva = (ParadaCoords | { id_lugar: number }) & DatosParadaDeclarados;
 
 /** Mínimo y máximo de paradas por viaje (`MAX_PARADAS_POR_VIAJE`, default 10, en el backend). */
 export const MIN_PARADAS = 2;
@@ -238,6 +509,9 @@ export interface Lugar {
   direccion: string;
   lat: number;
   lng: number;
+  /** Precio v2: se copian a la parada cuando se usa el lugar sin declarar `acceso`. */
+  acceso_por_defecto?: AccesoParada | null;
+  pisos_por_defecto?: number | null;
   activo: boolean;
   creado_en: string;
   actualizado_en: string;
@@ -248,6 +522,8 @@ export interface LugarNuevo {
   direccion: string;
   lat: number;
   lng: number;
+  acceso_por_defecto?: AccesoParada | null;
+  pisos_por_defecto?: number | null;
 }
 
 // ── Series de viajes (Paso 4) ──────────────────────────────────────────
@@ -255,7 +531,7 @@ export interface LugarNuevo {
 export type FrecuenciaSerie = "DIARIA" | "DIAS_SEMANA" | "SEMANAL" | "MENSUAL";
 export type EstadoSerie = "ACTIVA" | "CANCELADA" | "BORRADA";
 
-export interface ParadaSerie {
+export interface ParadaSerie extends DatosParadaDeclarados {
   orden: number;
   lat: number;
   lng: number;
@@ -264,7 +540,7 @@ export interface ParadaSerie {
   lugar: LugarDeParada | null;
 }
 
-export interface Serie {
+export interface Serie extends DatosDeclarados {
   id_serie: number;
   id_organizacion: number;
   id_creador?: number;
@@ -282,7 +558,7 @@ export interface Serie {
   fecha_desde: string;
   fecha_hasta: string;
   paradas?: ParadaSerie[];
-  condiciones_requeridas?: string[];
+  motivo?: string | null;
   descripcion?: string | null;
   estado: EstadoSerie;
   fecha_baja?: string | null;
@@ -292,7 +568,7 @@ export interface Serie {
   resumen_viajes?: { total: number; por_estado: Partial<Record<EstadoViaje, number>> };
 }
 
-export interface SerieNueva {
+export interface SerieNueva extends DatosDeclarados {
   id_conductor: number;
   frecuencia: FrecuenciaSerie;
   dias_semana?: number[];
@@ -302,9 +578,10 @@ export interface SerieNueva {
   fecha_desde: string;
   fecha_hasta?: string;
   paradas: ParadaNueva[];
-  /** Opcional en la API. La web ya no lo manda (19-10). */
-  condiciones_requeridas?: string[];
-  descripcion?: string;
+  /** Obligatorio (1 a 120). Se copia a cada viaje de la serie. */
+  motivo: string;
+  /** Obligatoria (1 a 500). */
+  descripcion: string;
 }
 
 export interface OcurrenciaSalteada {
@@ -329,20 +606,27 @@ export interface SerieDetalle extends Serie {
   viajes: ViajePyme[];
 }
 
-/** Body de `POST /api/organizaciones/:id/viajes`. `zona` no se manda: la calcula el servidor. */
-export interface NuevoViajePyme {
+/**
+ * Body de `POST /api/organizaciones/:id/viajes`. `zona` no se manda: la calcula el servidor.
+ * `condiciones_requeridas` ya no existe (20-10): si llega, el backend la ignora.
+ */
+export interface NuevoViajePyme extends DatosDeclarados {
   id_conductor: number;
   fecha_programada: string;
   paradas: ParadaNueva[];
-  /** Opcional en la API. La web ya no lo manda: las condiciones especiales se sacaron (19-10). */
-  condiciones_requeridas?: string[];
-  descripcion?: string;
+  /** Obligatorio (1 a 120). */
+  motivo: string;
+  /** Obligatoria (1 a 500). */
+  descripcion: string;
 }
 
-/** Body de `PUT /api/organizaciones/:id/viajes/:idViaje`: sólo lo que cambia. */
-export interface EdicionViajePyme {
+/**
+ * Body de `PUT /api/organizaciones/:id/viajes/:idViaje`: sólo lo que cambia. El viaje tiene que
+ * **quedar** con `motivo` y `descripcion`: un viaje viejo sin motivo no se edita sin mandarlo.
+ */
+export interface EdicionViajePyme extends DatosDeclarados {
   fecha_programada?: string;
   paradas?: ParadaNueva[];
-  condiciones_requeridas?: string[];
-  descripcion?: string | null;
+  motivo?: string;
+  descripcion?: string;
 }

@@ -1,5 +1,9 @@
 # Pedido al backend — 20-10-2026
 
+> **Estado al 13-11-2026** (contrato nuevo; ver `docs/CAMBIOS-BACK-13-11.md`): **1, 2 y 3 cumplidos**.
+> **4 a medias**: la licencia es opcional sólo con `LICENCIA_OPCIONAL=true` en el backend, que hoy está
+> apagada en staging y production. Verificado leyendo el contrato, no contra staging.
+
 ## 1. Sacar las condiciones especiales
 
 La web ya no pide ni muestra `condiciones_requeridas` (en viajes y series) ni las `condiciones` del vehículo.

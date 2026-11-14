@@ -18,13 +18,13 @@ export function getFirebaseAuth(): Auth {
   return _auth;
 }
 
-export async function getAuthToken(): Promise<string | null> {
+export async function getAuthToken(forzarRefresco = false): Promise<string | null> {
   if (typeof window === "undefined") return null;
   const auth = getFirebaseAuth();
   await auth.authStateReady();
   const user = auth.currentUser;
   if (!user) return null;
-  return user.getIdToken();
+  return user.getIdToken(forzarRefresco);
 }
 
 /**

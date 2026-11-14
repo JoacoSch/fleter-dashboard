@@ -2,30 +2,43 @@
 
 import { useState } from "react";
 import ParadasEditor, {
+  hayEscalera,
   paradasAEnvio,
   paradasCompletas,
   paradasVacias,
   validarParadas,
   type ParadaForm,
 } from "@/components/ParadasEditor";
+import DatosServicio, {
+  datosServicioAEnvio,
+  datosServicioIniciales,
+  validarDatosServicio,
+  type DatosServicioForm,
+} from "@/components/DatosServicio";
+import CotizacionPrecio from "@/components/CotizacionPrecio";
+import { errorEscalera } from "@/lib/precio-v2";
 import MapaParadas from "@/components/MapaParadas";
 import Select from "@/components/Select";
 import Aviso from "@/components/Aviso";
 import { FechaPicker, hoyISO } from "@/components/SelectorFecha";
-import type { Chofer, Lugar, ParadaNueva } from "@/lib/types-pyme";
+import type { Chofer, DatosDeclarados, Lugar, ParadaNueva } from "@/lib/types-pyme";
 
 export interface ViajeFormValores {
   id_conductor?: number;
   /** Hora local, formato `YYYY-MM-DDTHH:MM`. */
   fecha: string;
   paradas: ParadaForm[];
+  motivo: string;
   descripcion: string;
+  /** Lo declarado para el Precio v2. */
+  datos?: DatosDeclarados | null;
 }
 
-export interface ViajeFormEnvio {
+export interface ViajeFormEnvio extends DatosDeclarados {
   id_conductor?: number;
   fecha_programada: string;
   paradas: ParadaNueva[];
+  motivo: string;
   descripcion: string;
 }
 
@@ -58,21 +71,30 @@ export const labelStyle = {
 
 /**
  * Formulario de un viaje de PyME, compartido por "Pedir viaje" y "Editar viaje".
- * El precio y la zona los calcula el backend: acá no se estiman.
+ * El precio y la zona los calcula el backend (Precio v2): la web pide lo declarado y muestra la
+ * cotización de `estimar-precio`, sin calcular nada.
  *
  * A la derecha, un mapa que dibuja el recorrido a medida que se cargan las paradas.
  *
- * Todos los campos de la carga son obligatorios (19-10). El backend todavía los
- * acepta vacíos: está pedido en `context/tasks/pendiente.md`.
+ * `motivo` y `descripcion` son obligatorios (el backend responde 400 si vienen vacíos).
  */
 export default function ViajeForm({
+  orgId,
+  facturaAPorDefecto,
   choferes,
   lugares,
   inicial,
+  modo,
   submitLabel,
   enviandoLabel,
   onSubmit,
 }: {
+  /** Para cotizar con `estimar-precio`. */
+  orgId?: number | null;
+  /** `factura_a_por_defecto` de la PyME: valor inicial de "Factura" al crear. */
+  facturaAPorDefecto?: boolean | null;
+  /** Al editar, lo vacío se manda como `null` (borra lo declarado). */
+  modo: "crear" | "editar";
   /** Si viene, muestra el selector de chofer (crear). En edición no se pasa: el chofer se cambia con "Reasignar". */
   choferes?: Chofer[];
   /** Lugares guardados de la PyME, para elegirlos como parada. */
@@ -85,9 +107,10 @@ export default function ViajeForm({
   const [idConductor, setIdConductor] = useState<number | "">(inicial?.id_conductor ?? "");
   const [dia, setDia] = useState(inicial?.fecha.slice(0, 10) ?? "");
   const [hora, setHora] = useState(inicial?.fecha.slice(11, 16) ?? "");
-  const [motivo, setMotivo] = useState("");
+  const [motivo, setMotivo] = useState(inicial?.motivo ?? "");
   const [descripcion, setDescripcion] = useState(inicial?.descripcion ?? "");
   const [paradas, setParadas] = useState<ParadaForm[]>(inicial?.paradas.length ? inicial.paradas : paradasVacias());
+  const [datos, setDatos] = useState<DatosServicioForm>(() => datosServicioIniciales(inicial?.datos, facturaAPorDefecto));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,15 +122,19 @@ export default function ViajeForm({
     if (!dia || !hora) return setError("Elegí la fecha y la hora del viaje.");
     const errorParadas = validarParadas(paradas);
     if (errorParadas) return setError(errorParadas);
+    const errorServicio = validarDatosServicio(datos) ?? errorEscalera(datos.tipo_servicio, datos.ayudantes, hayEscalera(paradas));
+    if (errorServicio) return setError(errorServicio);
     if (!motivo.trim()) return setError("Contá el motivo del viaje.");
     if (!descripcion.trim()) return setError("Completá las indicaciones para el chofer.");
 
     setLoading(true);
     try {
       await onSubmit({
+        ...datosServicioAEnvio(datos, modo),
         id_conductor: idConductor === "" ? undefined : idConductor,
         fecha_programada: new Date(`${dia}T${hora}`).toISOString(),
         paradas: paradasAEnvio(paradas),
+        motivo: motivo.trim(),
         descripcion: descripcion.trim(),
       });
     } catch (err) {
@@ -118,6 +145,17 @@ export default function ViajeForm({
   }
 
   const coordsCompletas = paradasCompletas(paradas);
+  // Lo que se cotiza: sólo si las paradas y los datos ya pasan la validación.
+  const cotizable =
+    coordsCompletas && !validarParadas(paradas) && !validarDatosServicio(datos) &&
+    !errorEscalera(datos.tipo_servicio, datos.ayudantes, hayEscalera(paradas));
+  const bodyCotizacion = cotizable
+    ? {
+        ...datosServicioAEnvio(datos, "crear"),
+        paradas: paradasAEnvio(paradas),
+        ...(dia && hora ? { fecha_programada: new Date(`${dia}T${hora}`).toISOString() } : {}),
+      }
+    : null;
 
   return (
     <div className="form-con-mapa">
@@ -173,10 +211,6 @@ export default function ViajeForm({
               onChange={(e) => setMotivo(e.target.value)}
               required
             />
-            {/* No persiste: no hay campo en la API todavía (pedido al backend). */}
-            <p className="hint">
-              Todavía no se guarda con el viaje: lo estamos sumando.
-            </p>
           </div>
 
           <div>
@@ -192,6 +226,13 @@ export default function ViajeForm({
               required
             />
           </div>
+
+          <div>
+            <p className="form-seccion">Servicio y carga</p>
+            <DatosServicio valor={datos} onChange={setDatos} idPrefix="viaje" labelStyle={labelStyle} />
+          </div>
+
+          <CotizacionPrecio orgId={orgId} body={bodyCotizacion} />
 
           {error && <Aviso onCerrar={() => setError(null)}>{error}</Aviso>}
 

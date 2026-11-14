@@ -35,11 +35,10 @@ export default function EditarViajePage() {
   async function guardar(v: ViajeFormEnvio) {
     if (orgId == null) return;
     try {
-      await apiPyme.editarViaje(orgId, idViaje, {
-        fecha_programada: v.fecha_programada,
-        paradas: v.paradas,
-        descripcion: v.descripcion || null,
-      });
+      // `id_conductor` no se edita acá: el chofer se cambia con "Reasignar".
+      const { id_conductor: _ignorado, ...edicion } = v;
+      void _ignorado;
+      await apiPyme.editarViaje(orgId, idViaje, edicion);
     } catch (e) {
       if (esCarrera(e)) {
         throw new Error("El viaje cambió de estado mientras lo editabas. Volvé al detalle, recargalo y probá de nuevo.");
@@ -72,7 +71,15 @@ export default function EditarViajePage() {
     paradas: [...viaje.paradas]
       .sort((a, b) => a.orden - b.orden)
       .map((p, i): ParadaForm => {
-        const base = { id: i + 1, lat: p.latitud, lng: p.longitud, direccion: p.direccion ?? "" };
+        const base: ParadaForm = {
+          id: i + 1,
+          lat: p.latitud,
+          lng: p.longitud,
+          direccion: p.direccion ?? "",
+          acceso: p.acceso ?? "",
+          pisos: p.pisos != null ? String(p.pisos) : "",
+          operacion: p.operacion ?? "",
+        };
         // Mandar `{ id_lugar }` vuelve a copiar el lugar. Sólo se conserva el vínculo si el lugar sigue
         // activo y en el mismo punto: si lo movieron después, guardar no tiene que mover esta parada.
         const l = lugares.find((x) => x.id_lugar === p.id_lugar);
@@ -80,7 +87,9 @@ export default function EditarViajePage() {
           ? { ...base, id_lugar: l.id_lugar, nombreLugar: l.nombre }
           : base;
       }),
+    motivo: viaje.motivo ?? "",
     descripcion: viaje.descripcion ?? "",
+    datos: viaje,
   };
 
   return (
@@ -90,12 +99,25 @@ export default function EditarViajePage() {
         <h2>Editar VJ-{viaje.id_viaje}</h2>
         <p>Para cambiar de chofer usá «Reasignar» en el detalle del viaje.</p>
       </div>
+      {!viaje.motivo && (
+        <Aviso tipo="warn">
+          Este viaje es anterior al motivo obligatorio: completalo para poder guardar los cambios.
+        </Aviso>
+      )}
       {viaje.estado === "CONFIRMADO" && (
         <Aviso tipo="warn">
           El chofer ya lo confirmó. Si guardás cambios, el viaje vuelve a «Asignado» y tiene que confirmarlo de nuevo.
         </Aviso>
       )}
-      <ViajeForm inicial={inicial} lugares={lugares} submitLabel="Guardar cambios" enviandoLabel="Guardando..." onSubmit={guardar} />
+      <ViajeForm
+        modo="editar"
+        orgId={orgId}
+        inicial={inicial}
+        lugares={lugares}
+        submitLabel="Guardar cambios"
+        enviandoLabel="Guardando..."
+        onSubmit={guardar}
+      />
     </div>
   );
 }

@@ -25,6 +25,7 @@ export default function PedirViajePage() {
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [lugares, setLugares] = useState<Lugar[]>([]);
   const [creado, setCreado] = useState<ViajePyme | null>(null);
+  const [facturaA, setFacturaA] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (id == null) return;
@@ -34,18 +35,14 @@ export default function PedirViajePage() {
       .catch((e) => setErrorCarga(e instanceof Error ? e.message : "No se pudieron cargar los choferes"));
     // Opcional: si falla, se pide el viaje escribiendo las direcciones.
     apiPyme.lugares(id).then(setLugares).catch(() => {});
+    // Opcional: el valor inicial de "Factura". Si falla, arranca en "Sin factura A".
+    apiPyme.organizacion(id).then((o) => setFacturaA(o.factura_a_por_defecto ?? null)).catch(() => {});
   }, [id]);
 
   async function crear(v: ViajeFormEnvio) {
     if (id == null || v.id_conductor == null) return;
-    setCreado(
-      await apiPyme.crearViaje(id, {
-        id_conductor: v.id_conductor,
-        fecha_programada: v.fecha_programada,
-        paradas: v.paradas,
-        ...(v.descripcion ? { descripcion: v.descripcion } : {}),
-      })
-    );
+    const { id_conductor, ...resto } = v;
+    setCreado(await apiPyme.crearViaje(id, { ...resto, id_conductor }));
   }
 
   if (creado) {
@@ -86,6 +83,11 @@ export default function PedirViajePage() {
                 <p style={{ fontFamily: "var(--font-display)", fontSize: 24, color: "var(--ink)", marginTop: 4 }}>
                   {formatARS(creado.precio_estimado)}
                 </p>
+                {creado.precio_estimado_min != null && creado.precio_estimado_max != null && (
+                  <p className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                    Entre {formatARS(creado.precio_estimado_min)} y {formatARS(creado.precio_estimado_max)}
+                  </p>
+                )}
               </div>
             )}
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
@@ -128,7 +130,18 @@ export default function PedirViajePage() {
       )}
 
       {choferes && choferes.length > 0 && (
-        <ViajeForm choferes={choferes} lugares={lugares} submitLabel="Asignar viaje" enviandoLabel="Asignando..." onSubmit={crear} />
+        // `key`: el valor inicial de "Factura" sale de la PyME; se remonta cuando llega.
+        <ViajeForm
+          key={facturaA === null ? "sin-pyme" : "con-pyme"}
+          modo="crear"
+          orgId={id}
+          facturaAPorDefecto={facturaA}
+          choferes={choferes}
+          lugares={lugares}
+          submitLabel="Asignar viaje"
+          enviandoLabel="Asignando..."
+          onSubmit={crear}
+        />
       )}
     </div>
   );

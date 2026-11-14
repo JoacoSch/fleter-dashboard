@@ -10,6 +10,7 @@ import Stepper, { PASOS_REGISTRO_CONDUCTOR } from "@/components/Stepper";
 import { FechaPicker, hoyISO } from "@/components/SelectorFecha";
 import Aviso from "@/components/Aviso";
 import PasswordInput from "@/components/PasswordInput";
+import { LICENCIA_OPCIONAL } from "@/lib/flags";
 
 const HOY = hoyISO();
 const ANIO = new Date().getFullYear();
@@ -63,9 +64,12 @@ export default function RegistroConductorPage() {
         dni: form.dni,
         email: form.email,
         password: form.password,
-        nro_licencia: form.nro_licencia,
         telefono: form.telefono || undefined,
-        licencia_vencimiento: new Date(form.licencia_vencimiento).toISOString(),
+        // Con LICENCIA_OPCIONAL lo vacío no se manda; si llega uno, el backend lo valida igual.
+        ...(form.nro_licencia.trim() ? { nro_licencia: form.nro_licencia.trim() } : {}),
+        ...(form.licencia_vencimiento
+          ? { licencia_vencimiento: new Date(form.licencia_vencimiento).toISOString() }
+          : {}),
       });
       router.push("/conductor");
     } catch (err) {
@@ -81,7 +85,7 @@ export default function RegistroConductorPage() {
       titular={<>Manejá tus viajes, <em>sin vueltas</em>.</>}
       bajada="Vinculate a una PyME con su código, confirmá los viajes que te asignan con tu vehículo y cerrá la entrega desde la app."
       bullets={[
-        "Solo te asignan viajes que tu vehículo puede hacer",
+        "Elegís con qué vehículo hacés cada viaje",
         "Fecha, hora, recorrido y tarifa antes de confirmar",
         "Trabajá con una o varias PyMEs",
       ]}
@@ -122,11 +126,13 @@ export default function RegistroConductorPage() {
 
         {paso === 1 && (
           <section className="form-section">
-            <p className="form-section__title">Licencia de conducir</p>
+            <p className="form-section__title">
+              Licencia de conducir{LICENCIA_OPCIONAL && <span className="opt"> (opcional)</span>}
+            </p>
             <div className="form-grid">
               <div className="field">
                 <label htmlFor="nro_licencia">Número de licencia</label>
-                <input id="nro_licencia" type="text" placeholder="B1234567" value={form.nro_licencia} onChange={set("nro_licencia")} required autoFocus />
+                <input id="nro_licencia" type="text" placeholder="B1234567" value={form.nro_licencia} onChange={set("nro_licencia")} required={!LICENCIA_OPCIONAL} autoFocus />
               </div>
               <div className="field">
                 <label htmlFor="licencia_vencimiento">Vencimiento</label>
@@ -138,7 +144,7 @@ export default function RegistroConductorPage() {
                   // desplegable de años arranca cinco atrás, todos inválidos.
                   anios={[ANIO, ANIO + 10]}
                   placeholder="Elegí la fecha"
-                  required
+                  required={!LICENCIA_OPCIONAL}
                   onChange={(fecha) => setForm((prev) => ({ ...prev, licencia_vencimiento: fecha }))}
                 />
                 <span className="field__hint">Tiene que estar vigente.</span>

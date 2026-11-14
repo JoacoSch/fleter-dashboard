@@ -19,6 +19,9 @@ falta, dónde se nota en el front y qué habría que agregar.
 ## Pedidos del 20-10 (comentarios del 19-10)
 
 > Detalle de lo que cambió en la web: `docs/CAMBIOS-UX-20-10.md`.
+>
+> **13-11: resuelto por el backend** salvo la licencia, que quedó detrás de `LICENCIA_OPCIONAL`
+> (apagada). La web ya manda y muestra `motivo`. Ver `docs/CAMBIOS-BACK-13-11.md`.
 
 ### Sacar las condiciones especiales
 La web ya **no pide ni muestra** `condiciones_requeridas` (viaje y serie) ni las
@@ -232,6 +235,11 @@ patente al confirmar. Queda como está.
 ---
 
 ## Datos de la carga y del vehículo — bloquean D2 (19-08)
+
+> **13-11: D2 cerrada con el Precio v2 del backend.** La carga ya se declara (`peso_kg`, `pallets`,
+> `volumen_m3`, `bultos`, `tipo_carga`, `valor_declarado`) y la web la pide; **no entra en la
+> fórmula**. La **capacidad del vehículo sigue sin existir** (sólo `vehiculo_snapshot`): eso queda
+> pendiente. Ver `docs/CAMBIOS-BACK-13-11.md`.
 
 > Prioritario. No depende de que estén las tarifas: son dos trabajos independientes
 > y este es el que tiene lead time. Ver `OPEN.md` → **D2**.
