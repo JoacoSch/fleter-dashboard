@@ -9,7 +9,11 @@ updated: 2026-11-14
 ## Now
 - [ ] Verificar contra staging el pedido del 20-10, el Precio v2 y la Tarea 5 (crea cuentas sim+…@fleter.test: pedir permiso) !high
   docs/CAMBIOS-BACK-13-11.md
-- [ ] Investigar por qué falla el login en producción !high
+- [ ] Login en producción: agregar fleter.com.ar (y www) a los dominios autorizados de Firebase (fletes-8faba → Authentication → Settings) !high
+  Hoy solo están localhost y los de firebaseapp/web.app: "Entrar con Google" falla en fleter.com.ar (auth/unauthorized-domain)
+- [ ] Producción apunta al backend de STAGING (NEXT_PUBLIC_API_URL en Vercel): confirmar si es a propósito !high
+  Un usuario que solo existe en el backend de production recibe "Usuario no registrado"
+- [ ] Desplegar a producción: el push a main no dispara deploy (prod se sube con la CLI); el último prod es anterior a la tanda del 13-11
 
 ## Next
 - [ ] Prender NEXT_PUBLIC_LICENCIA_OPCIONAL cuando el backend prenda LICENCIA_OPCIONAL
