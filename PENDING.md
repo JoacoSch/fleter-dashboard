@@ -1,7 +1,7 @@
 ---
 project: Fleter dashboard
 status: active        # active | paused | done
-updated: 2026-11-14
+updated: 2026-12-11
 ---
 
 <!-- Antes de tomar algo de acá, leer OPEN.md: lo que toca una decisión ABIERTA no se implementa. -->
@@ -11,9 +11,10 @@ updated: 2026-11-14
   docs/CAMBIOS-REGISTRO-14-12.md
 - [ ] Verificar contra staging el pedido del 20-10, el Precio v2 y la Tarea 5 (crea cuentas sim+…@fleter.test: pedir permiso) !high
   docs/CAMBIOS-BACK-13-11.md
-- [ ] Login en producción: agregar fleter.com.ar (y www) a los dominios autorizados de Firebase (fletes-8faba → Authentication → Settings) !high
-  Hoy solo están localhost y los de firebaseapp/web.app: "Entrar con Google" falla en fleter.com.ar (auth/unauthorized-domain)
-- [ ] Probar fleter.com.ar contra el backend de producción (login, registro, viaje): el cambio del 15-12 no se abrió en un navegador !high
+- [ ] Key de Maps web-staging: falta que la pase el compañero; cargarla en Vercel Preview y .env.local (hoy Preview no tiene NEXT_PUBLIC_GOOGLE_MAPS_KEY) !high
+- [ ] Keys de Maps (compañero): Maps JavaScript API + Places API (New) + Routes API, restringidas por referrer (prod: fleter.com.ar/*, www.fleter.com.ar/*; staging: localhost:3000/*) !high
+- [ ] Probar fleter.com.ar contra el backend de producción (login, registro, Google, mapa, viaje) con el Firebase fleter-prod: el cambio del 15-12 no se abrió en un navegador !high
+- [ ] Dominio fijo para Preview (staging.fleter.com.ar): hoy cada preview tiene URL distinta y Firebase no acepta comodines !low
 
 ## Next
 - [ ] Prender NEXT_PUBLIC_LICENCIA_OPCIONAL cuando el backend prenda LICENCIA_OPCIONAL
@@ -35,6 +36,10 @@ updated: 2026-11-14
 - [x] Producción apunta al backend de PRODUCTION (15-12): NEXT_PUBLIC_API_URL de Vercel (production) = nombre-proyecto-back-production.up.railway.app y redeploy. Preview sigue en staging
 - [x] Deploy a producción del 15-12 (main cb4aa68, registro que entra directo) con la CLI: fleter.com.ar
 - [x] Registro de PyME que entra directo (14-12): cuenta en Firebase desde el front + `registro-cliente` con token; registro con Google; pantalla `/completar-registro` (docs/CAMBIOS-REGISTRO-14-12.md)
+- [x] "Continuar con Google" daba auth/argument-error desde cb371d7: initializeAuth sin popupRedirectResolver (lib/firebase.ts)
+- [x] Keys rotadas: Vercel Production → Firebase fleter-prod + Maps web-prod + backend production; Preview y .env.local → Firebase fleter-staging + backend staging (11-12)
+- [x] Deploy a producción con la config nueva (fleter-l7z7xi3us, 11-12); fleter.com.ar y www ya autorizados en fleter-prod
+- [x] Ruta del mapa y km del chofer por Routes API (lib/ruta-google.ts) en lugar de Directions API, que es legacy y no está en las keys nuevas
 - [x] Commit y push a main de la tanda del 13-11 (contrato nuevo, D2 cerrada, Precio v2, Tarea 5)
 - [x] Contrato del 13-11 en la web: motivo, sin condiciones (arreglado el crash de la lista del chofer), Tarea 5 (finalizar, cierre automático), Precio v2 (servicio y carga, acceso por parada, cotización, desglose, precio pagado) y reintento del socket
 - [x] D2 cerrada: se aceptan las decisiones del back (Precio v2)

@@ -1,5 +1,10 @@
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
-import { initializeAuth, browserSessionPersistence, type Auth } from "firebase/auth";
+import {
+  initializeAuth,
+  browserSessionPersistence,
+  browserPopupRedirectResolver,
+  type Auth,
+} from "firebase/auth";
 
 let _auth: Auth | null = null;
 
@@ -13,7 +18,13 @@ export function getFirebaseAuth(): Auth {
             projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
           })
         : getApps()[0];
-    _auth = initializeAuth(app, { persistence: browserSessionPersistence });
+    // `initializeAuth` (a diferencia de `getAuth`) no trae resolver de popups:
+    // sin él, `signInWithPopup` ("Continuar con Google") falla con
+    // `auth/argument-error` antes de abrir la ventana.
+    _auth = initializeAuth(app, {
+      persistence: browserSessionPersistence,
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
   }
   return _auth;
 }

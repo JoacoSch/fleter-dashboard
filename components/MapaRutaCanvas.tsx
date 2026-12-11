@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Map, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
+import { pedirRuta } from "@/lib/ruta-google";
 
 export interface ParadaMapa {
   orden: number;
@@ -97,7 +98,7 @@ function tieneCoords(p: ParadaMapa): p is ParadaMapa & { latitud: number; longit
 /**
  * Traza la ruta y la mide. Orden de preferencia:
  * 1. `ruta_planeada` del backend (es la que se usó para el precio).
- * 2. Google Directions con las paradas como waypoints. Hace falta porque el
+ * 2. Google Routes API (`lib/ruta-google.ts`) con las paradas como intermedias. Hace falta porque el
  *    backend la devuelve `null` en viajes terminados y cuando Google falló al
  *    crear el viaje — antes el mapa caía directo a unir los puntos.
  * 3. Línea recta, marcada como aproximada y sin km.
@@ -164,34 +165,23 @@ function RutaLayer({ paradas, ruta, onDistancia, onFuente, onPins }: {
       const metros = geometryLib.spherical.computeLength(path.map((p) => new google.maps.LatLng(p)));
       dibujar(path, "backend", metros / 1000);
     } else if (routesLib && ordenadas.length >= 2) {
-      // Directions acepta coordenadas o direcciones de texto: `mis-viajes-conductor`
+      // Routes acepta coordenadas o direcciones de texto: `mis-viajes-conductor`
       // no manda lat/lng, así que se cae a la dirección.
       const punto = (p: ParadaMapa): string | LatLng => (tieneCoords(p) ? { lat: p.latitud, lng: p.longitud } : p.direccion);
-      new routesLib.DirectionsService()
-        .route({
-          origin: punto(ordenadas[0]),
-          destination: punto(ordenadas[ordenadas.length - 1]),
-          waypoints: ordenadas.slice(1, -1).map((p) => ({ location: punto(p), stopover: true })),
-          travelMode: google.maps.TravelMode.DRIVING,
-        })
-        .then((res) => {
-          const r = res.routes[0];
-          if (!r) return recta();
-          const metros = r.legs.reduce((acc, leg) => acc + (leg.distance?.value ?? 0), 0);
+      pedirRuta(routesLib, ordenadas.map(punto))
+        .then((r) => {
+          if (!r || r.path.length < 2) return recta();
           // Si las paradas no traían coordenadas, los pines salen de los tramos.
-          if (!ordenadas.some(tieneCoords)) {
-            const pins = r.legs.map((leg, i) => ({ orden: ordenadas[i].orden, pos: leg.start_location.toJSON() }));
-            const ultimo = r.legs[r.legs.length - 1];
-            if (ultimo) pins.push({ orden: ordenadas[ordenadas.length - 1].orden, pos: ultimo.end_location.toJSON() });
-            if (!cancelado) onPins(pins);
+          if (!ordenadas.some(tieneCoords) && r.posParadas.length === ordenadas.length) {
+            if (!cancelado) onPins(r.posParadas.map((pos, i) => ({ orden: ordenadas[i].orden, pos })));
           }
-          dibujar(r.overview_path.map((ll) => ll.toJSON()), "directions", metros / 1000);
+          dibujar(r.path, "directions", r.metros / 1000);
         })
         .catch((err) => {
-          // REQUEST_DENIED = la key no tiene habilitada Directions API. Se deja
-          // en consola a propósito: esconderlo es lo que hizo que "el mapa une
-          // puntos" pareciera un bug de dibujo.
-          console.warn("[MapaRuta] Directions falló, se muestra línea recta:", err);
+          // PERMISSION_DENIED / REQUEST_DENIED = la key no tiene Routes API (o
+          // Maps JavaScript API). Se deja en consola a propósito: esconderlo es
+          // lo que hizo que "el mapa une puntos" pareciera un bug de dibujo.
+          console.warn("[MapaRuta] Routes API falló, se muestra línea recta:", err);
           recta();
         });
     } else if (ordenadas.length >= 2) {

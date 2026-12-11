@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMapsLibrary } from "@vis.gl/react-google-maps";
+import { pedirRuta } from "@/lib/ruta-google";
 
 interface ParadaDistancia {
   orden: number;
@@ -22,7 +23,7 @@ export interface DistanciaRuta {
  *
  * Es un **placeholder**: el backend no devuelve la distancia planificada en los
  * GET (pedido I). Si hay `ruta_planeada` se mide esa; si no, se le pide la ruta a
- * Google Directions con las paradas (acepta direcciones de texto, que es lo que
+ * Google Routes API (`lib/ruta-google.ts`) con las paradas (acepta direcciones de texto, que es lo que
  * trae `mis-viajes-conductor`). Puede no coincidir con la del precio.
  */
 export function useDistanciaRuta(
@@ -51,19 +52,14 @@ export function useDistanciaRuta(
     const punto = (p: ParadaDistancia) =>
       p.latitud != null && p.longitud != null ? { lat: p.latitud, lng: p.longitud } : p.direccion;
 
-    new routesLib.DirectionsService()
-      .route({
-        origin: punto(ordenadas[0]),
-        destination: punto(ordenadas[ordenadas.length - 1]),
-        waypoints: ordenadas.slice(1, -1).map((p) => ({ location: punto(p), stopover: true })),
-        travelMode: google.maps.TravelMode.DRIVING,
-      })
-      .then((res) => {
+    pedirRuta(routesLib, ordenadas.map(punto))
+      .then((r) => {
         if (cancelado) return;
-        const legs = res.routes[0]?.legs ?? [];
-        const metros = legs.reduce((a, l) => a + (l.distance?.value ?? 0), 0);
-        const segundos = legs.reduce((a, l) => a + (l.duration?.value ?? 0), 0);
-        setDirections({ clave, km: legs.length ? metros / 1000 : null, minutos: legs.length ? Math.round(segundos / 60) : null });
+        setDirections({
+          clave,
+          km: r ? r.metros / 1000 : null,
+          minutos: r?.segundos != null ? Math.round(r.segundos / 60) : null,
+        });
       })
       .catch(() => {
         if (!cancelado) setDirections({ clave, km: null, minutos: null });
