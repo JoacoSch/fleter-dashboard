@@ -36,6 +36,7 @@ updated: 2026-12-11
 - [x] Producción apunta al backend de PRODUCTION (15-12): NEXT_PUBLIC_API_URL de Vercel (production) = nombre-proyecto-back-production.up.railway.app y redeploy. Preview sigue en staging
 - [x] Deploy a producción del 15-12 (main cb4aa68, registro que entra directo) con la CLI: fleter.com.ar
 - [x] Registro de PyME que entra directo (14-12): cuenta en Firebase desde el front + `registro-cliente` con token; registro con Google; pantalla `/completar-registro` (docs/CAMBIOS-REGISTRO-14-12.md)
+- [x] Dev server: turbopack.root fijado en la raíz (un package-lock.json en ~/Developer rompía el React Client Manifest)
 - [x] "Continuar con Google" daba auth/argument-error desde cb371d7: initializeAuth sin popupRedirectResolver (lib/firebase.ts)
 - [x] Keys rotadas: Vercel Production → Firebase fleter-prod + Maps web-prod + backend production; Preview y .env.local → Firebase fleter-staging + backend staging (11-12)
 - [x] Deploy a producción con la config nueva (fleter-l7z7xi3us, 11-12); fleter.com.ar y www ya autorizados en fleter-prod
