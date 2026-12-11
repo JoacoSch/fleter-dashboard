@@ -27,6 +27,8 @@ updated: 2026-12-11
   Revisar los Route Handlers que cambian estado (POST/DELETE /api/auth/cookie): chequear Origin o usar sameSite=strict
 
 ## Blocked
+- [ ] Registro con Google: pedido al back POST /api/auth/registro-cliente-google (token + nombre, apellido, dni); después el front manda a "Completá tu registro" ante el 404 !high
+  Hoy Google con cuenta nueva da "Usuario no registrado" y deja la cuenta en Firebase (después registro con mail da 409). Mitigación posible en el front: borrar esa cuenta huérfana y mostrar "creá tu cuenta"
 - [ ] D1 segmento y D3 cobro: abiertas hasta tener datos de clientes y facturas (OPEN.md)
 - [ ] Capacidad del vehículo (kg, m³, pallets): el backend no la modela todavía (context/tasks/pendiente.md)
 - [ ] Registro de usuarios no atómico, deja cuentas huérfanas: lo arregla el backend (context/tasks/pendiente.md)
