@@ -7,6 +7,8 @@ updated: 2026-11-14
 <!-- Antes de tomar algo de acá, leer OPEN.md: lo que toca una decisión ABIERTA no se implementa. -->
 
 ## Now
+- [ ] Probar el registro nuevo contra staging (mail, Google, 409 de DNI y `/completar-registro`): crea cuentas, pedir permiso !high
+  docs/CAMBIOS-REGISTRO-14-12.md
 - [ ] Verificar contra staging el pedido del 20-10, el Precio v2 y la Tarea 5 (crea cuentas sim+…@fleter.test: pedir permiso) !high
   docs/CAMBIOS-BACK-13-11.md
 - [ ] Login en producción: agregar fleter.com.ar (y www) a los dominios autorizados de Firebase (fletes-8faba → Authentication → Settings) !high
@@ -32,6 +34,7 @@ updated: 2026-11-14
 - [ ] Licencia opcional: espera a que el backend prenda LICENCIA_OPCIONAL (docs/PEDIDO-BACKEND-20-10.md)
 
 ## Done
+- [x] Registro de PyME que entra directo (14-12): cuenta en Firebase desde el front + `registro-cliente` con token; registro con Google; pantalla `/completar-registro` (docs/CAMBIOS-REGISTRO-14-12.md)
 - [x] Commit y push a main de la tanda del 13-11 (contrato nuevo, D2 cerrada, Precio v2, Tarea 5)
 - [x] Contrato del 13-11 en la web: motivo, sin condiciones (arreglado el crash de la lista del chofer), Tarea 5 (finalizar, cierre automático), Precio v2 (servicio y carga, acceso por parada, cotización, desglose, precio pagado) y reintento del socket
 - [x] D2 cerrada: se aceptan las decisiones del back (Precio v2)

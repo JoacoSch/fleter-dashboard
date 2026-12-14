@@ -22,6 +22,27 @@ test("login → dashboard: ingresar lleva al dashboard con métricas", async ({ 
   await expect(page.getByText("Total gastado")).toBeVisible();
 });
 
+test("registro de PyME con mail: entra directo a la app, sin pasar por el login", async ({ page }) => {
+  await page.goto("/registro");
+  await page.getByRole("button", { name: /Soy una PyME/ }).click();
+
+  await expect(page.getByRole("button", { name: "Continuar con Google" })).toBeVisible();
+  await page.locator("#nombre").fill("Juan");
+  await page.locator("#apellido").fill("García");
+  await page.locator("#dni").fill("30123456");
+  await page.locator("#email").fill("juan@empresa.com");
+  await page.locator("#password").fill("contrasena-segura");
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+
+  await expect(page).toHaveURL("/panel");
+  await expect(page.getByRole("heading", { name: "Analytics" })).toBeVisible();
+});
+
+test("completar registro sin sesión de Firebase manda al login", async ({ page }) => {
+  await page.goto("/completar-registro");
+  await expect(page).toHaveURL(/\/login$/);
+});
+
 test("ruta protegida sin sesión redirige a /login", async ({ page }) => {
   // Contexto nuevo sin cookie de sesión: `proxy.ts` redirige a /login
   // server-side, antes de renderizar el layout.

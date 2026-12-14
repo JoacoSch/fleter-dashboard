@@ -135,9 +135,23 @@ socket.on('connect_error', (err) => {
 
 ### POST /api/auth/registro-cliente
 
+> **14-12-2026 — flujo que usa la web: registro con token** (staging y prod). El front crea la
+> cuenta en Firebase (`createUserWithEmailAndPassword`, o entra con Google), y llama a este
+> endpoint con `Authorization: Bearer <idToken>` y **sin `email` ni `contrasena`**:
+>
+> ```json
+> { "nombre": "string", "apellido": "string", "dni": "string 7-9 dígitos", "telefono": "string (opcional)" }
+> ```
+>
+> **201** trae lo mismo que `/auth/login`: `{ id_usuario, nombre, apellido, email, rol }`; la sesión
+> ya está iniciada y se entra directo a la app. **409** `El DNI ya esta registrado`: el usuario de
+> Firebase queda creado y logueado, se corrige y se reintenta con el mismo token. Si se corta a mitad
+> de camino, `/auth/login` da **404 USUARIO_NO_REGISTRADO** y la web manda a `/completar-registro`.
+> Lo de abajo (body con email y contraseña) es el flujo viejo, que la web ya no usa para clientes.
+
 Crea una cuenta de cliente. Firebase genera las credenciales, luego se persiste en la DB.
 
-**Autenticación:** No requerida
+**Autenticación:** No requerida (flujo viejo) · Bearer token (flujo con token, ver arriba)
 
 **Body:**
 ```json

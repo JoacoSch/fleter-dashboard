@@ -28,6 +28,8 @@ Comentarios del 19-10 (mensajes `Aviso`, `Select` propio, mapa en el formulario,
 condiciones especiales, lentitud): **`docs/CAMBIOS-UX-20-10.md`**.
 Entrega del back del 13-11 (pedido del 20-10, cierre sin "Salir" = Tarea 5, **Precio v2** con D2
 cerrada, precio pagado): **`docs/CAMBIOS-BACK-13-11.md`**. Etiquetas del precio: `lib/precio-v2.ts`.
+Registro que entra directo (14-12: cuenta en Firebase desde el front, `registro-cliente` con token,
+Google, `/completar-registro`): **`docs/CAMBIOS-REGISTRO-14-12.md`**.
 
 ## Stack
 Verificado contra `package.json`:

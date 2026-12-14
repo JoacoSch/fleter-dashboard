@@ -6,12 +6,15 @@ import { MARKETPLACE_HABILITADO } from "@/lib/flags";
 import { useRouter } from "next/navigation";
 import { Building2, Truck, Warehouse, ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { homeForRole } from "@/lib/roles";
+import { codigoFirebase, mensajeErrorAuth } from "@/lib/errores-auth";
 import AuthShell from "@/components/AuthShell";
 import Aviso from "@/components/Aviso";
+import GoogleIcon from "@/components/GoogleIcon";
 import PasswordInput from "@/components/PasswordInput";
 
 export default function RegistroPage() {
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
   const router = useRouter();
   const [perfil, setPerfil] = useState<"pyme" | null>(null);
   const [form, setForm] = useState({
@@ -22,6 +25,8 @@ export default function RegistroPage() {
     password: "",
   });
   const [error, setError] = useState("");
+  /** El mail ya tiene cuenta en Firebase: el aviso lleva al login. */
+  const [mailEnUso, setMailEnUso] = useState(false);
   const [loading, setLoading] = useState(false);
 
   function set(field: keyof typeof form) {
@@ -32,13 +37,31 @@ export default function RegistroPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError("");
+    setMailEnUso(false);
     setLoading(true);
     try {
-      await register(form);
-      router.push("/login");
+      // Crea la cuenta y deja la sesión iniciada: se entra directo, sin pasar por el login.
+      const rol = await register(form);
+      router.push(homeForRole(rol));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al registrarse");
-    } finally {
+      // Si el backend rechaza (p. ej. 409 "El DNI ya esta registrado"), la cuenta
+      // de Firebase queda creada y con sesión: corregir y reintentar usa ese usuario.
+      setMailEnUso(codigoFirebase(err) === "auth/email-already-in-use");
+      setError(mensajeErrorAuth(err, "Error al registrarse"));
+      setLoading(false);
+    }
+  }
+
+  async function handleGoogle() {
+    setError("");
+    setMailEnUso(false);
+    setLoading(true);
+    try {
+      const rol = await loginWithGoogle();
+      // `null`: la cuenta de Google todavía no está registrada en Fleter.
+      router.push(rol ? homeForRole(rol) : "/completar-registro");
+    } catch (err) {
+      setError(mensajeErrorAuth(err, "Error con Google"));
       setLoading(false);
     }
   }
@@ -85,6 +108,13 @@ export default function RegistroPage() {
       <h1 className="auth-title">Cuenta para tu PyME</h1>
       <p className="auth-subtitle">Después de entrar, creás tu PyME o te sumás con un código de invitación.</p>
 
+      <button type="button" className="btn btn--full" onClick={handleGoogle} disabled={loading}>
+        <GoogleIcon />
+        Continuar con Google
+      </button>
+
+      <div className="divider divider--spaced">o con tu email</div>
+
       <form onSubmit={handleSubmit}>
         <section className="form-section">
           <p className="form-section__title">Tus datos</p>
@@ -118,7 +148,15 @@ export default function RegistroPage() {
           </div>
         </section>
 
-        {error && <Aviso>{error}</Aviso>}
+        {error && (
+          <Aviso>
+            {mailEnUso ? (
+              <>Ya tenés una cuenta con este mail: <Link href="/login" className="auth-link">iniciá sesión</Link></>
+            ) : (
+              error
+            )}
+          </Aviso>
+        )}
 
         <div className="form-actions">
           <p className="auth-footer">

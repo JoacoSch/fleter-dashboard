@@ -13,6 +13,9 @@ const PUBLIC_PATHS = new Set([
   "/registro/conductor",
   "/registro/gerente",
   "/recuperar",
+  // Sesión de Firebase sin usuario en el backend: todavía no hay cookie útil.
+  // La página misma manda al login si no hay sesión de Firebase.
+  "/completar-registro",
 ]);
 
 /**
