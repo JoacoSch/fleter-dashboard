@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check } from "lucide-react";
 import Aviso from "@/components/Aviso";
-import MapaRuta, { type LugarMapa, type ParadaMapa } from "@/components/MapaRuta";
 import Capsula from "@/components/ui/Capsula";
 import Info from "@/components/ui/Info";
 import Interruptor from "@/components/ui/Interruptor";
@@ -33,6 +32,7 @@ import {
   type Paso,
   type Vista,
 } from "./estado";
+import MapaAsignar from "./MapaAsignar";
 import { Calendario, HoraPicker, PasoCarga, PasoChofer, PasoNotas, PasoRecorrido, PasoServicio } from "./Pasos";
 
 /**
@@ -149,10 +149,6 @@ export default function AsignarViaje(props: Props) {
   const completo = listos.length === PASOS.length && notasOk;
   const largoDescripcion = armarDescripcion(e.queEs, e.indicaciones).length;
 
-  const paradasMapa: ParadaMapa[] = e.paradas
-    .filter((p) => p.lat != null && p.lng != null)
-    .map((p, i) => ({ orden: i + 1, direccion: p.direccion, latitud: p.lat, longitud: p.lng, etiqueta: p.nombreLugar ?? p.direccion }));
-  const lugaresMapa: LugarMapa[] = (lugares ?? []).map((l) => ({ id: l.id_lugar, nombre: l.nombre, lat: l.lat, lng: l.lng }));
   const est = precio?.estimado;
 
   /** Tocar un lugar del mapa: llena la parada abierta, o la primera vacía. */
@@ -464,44 +460,13 @@ export default function AsignarViaje(props: Props) {
         </Recibo>
       </div>
 
-      <div className="as__mapa">
-        <MapaRuta
-          paradas={paradasMapa}
-          textoVacio=""
-          lugares={lugaresMapa}
-          onLugar={lugarDelMapa}
-          encuadrarLugares
-        />
-        <span className="as-pista">
-          {est?.distancia_km != null
-            ? `${Math.round(est.distancia_km)} km por calle · ${textoHoras(est.total_horas)}`
-            : vista === "recorrido"
-              ? "Elegí el origen en la lista o tocá uno de tus lugares"
-              : paradasMapa.length >= 2
-                ? "Calculando el recorrido…"
-                : "Tus lugares guardados"}
-        </span>
-        {est?.inicio_estimado && est.fin_estimado && (
-          <div className="as-horario fl-imprime">
-            <div>
-              <span className="fl-etiqueta">Sale</span>
-              <strong>{horaAR(est.inicio_estimado)}</strong>
-            </div>
-            <span className="as-horario__linea" aria-hidden="true" />
-            <div>
-              <span className="fl-etiqueta">Llega</span>
-              <strong className="is-naranja">{horaAR(est.fin_estimado)}</strong>
-            </div>
-            <div className="as-horario__dur">
-              <span className="fl-etiqueta">Duración</span>
-              <strong>
-                {textoHoras(est.total_horas)}
-                {est.distancia_km != null ? ` · ${Math.round(est.distancia_km)} km` : ""}
-              </strong>
-            </div>
-          </div>
-        )}
-      </div>
+      <MapaAsignar
+        paradas={e.paradas}
+        lugares={lugares}
+        estimado={est}
+        enRecorrido={vista === "recorrido"}
+        onLugar={lugarDelMapa}
+      />
     </div>
   );
 }
