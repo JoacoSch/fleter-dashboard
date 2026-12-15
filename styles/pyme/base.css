@@ -355,6 +355,9 @@
   color: var(--fl-apagado) !important;
   box-shadow: none;
 }
+.fl-btn--peligro-borde { background: transparent; color: var(--fl-peligro) !important; box-shadow: inset 0 0 0 1.5px var(--fl-peligro-borde); }
+.fl-btn--peligro-borde:hover:not(:disabled) { background: var(--fl-peligro-fondo); }
+.fl-btn--peligro-borde:disabled { color: var(--fl-apagado) !important; background: var(--fl-gris-suave); box-shadow: none; }
 .fl-btn--texto:disabled,
 .fl-btn--peligro-texto:disabled { background: transparent; opacity: .5; }
 
