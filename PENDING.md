@@ -15,7 +15,6 @@ updated: 2026-11-14
   Hoy solo están localhost y los de firebaseapp/web.app: "Entrar con Google" falla en fleter.com.ar (auth/unauthorized-domain)
 - [ ] Producción apunta al backend de STAGING (NEXT_PUBLIC_API_URL en Vercel): confirmar si es a propósito !high
   Un usuario que solo existe en el backend de production recibe "Usuario no registrado"
-- [ ] Desplegar a producción: el push a main no dispara deploy (prod se sube con la CLI); el último prod es anterior a la tanda del 13-11
 
 ## Next
 - [ ] Prender NEXT_PUBLIC_LICENCIA_OPCIONAL cuando el backend prenda LICENCIA_OPCIONAL
@@ -34,6 +33,7 @@ updated: 2026-11-14
 - [ ] Licencia opcional: espera a que el backend prenda LICENCIA_OPCIONAL (docs/PEDIDO-BACKEND-20-10.md)
 
 ## Done
+- [x] Deploy a producción del 15-12 (main cb4aa68, registro que entra directo) con la CLI: fleter.com.ar
 - [x] Registro de PyME que entra directo (14-12): cuenta en Firebase desde el front + `registro-cliente` con token; registro con Google; pantalla `/completar-registro` (docs/CAMBIOS-REGISTRO-14-12.md)
 - [x] Commit y push a main de la tanda del 13-11 (contrato nuevo, D2 cerrada, Precio v2, Tarea 5)
 - [x] Contrato del 13-11 en la web: motivo, sin condiciones (arreglado el crash de la lista del chofer), Tarea 5 (finalizar, cierre automático), Precio v2 (servicio y carga, acceso por parada, cotización, desglose, precio pagado) y reintento del socket
