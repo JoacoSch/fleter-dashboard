@@ -26,7 +26,7 @@ const PANTALLAS: { ruta: string; titulo: string | RegExp }[] = [
   { ruta: "/panel", titulo: /^Resumen · / },
   { ruta: "/viajes", titulo: "Viajes" },
   { ruta: "/facturacion", titulo: "Facturación" },
-  { ruta: "/pedir-viaje", titulo: "Pedir un viaje" },
+  { ruta: "/pedir-viaje", titulo: "Asignar un viaje" },
   { ruta: "/perfil", titulo: "Perfil" },
 ];
 
@@ -46,12 +46,13 @@ test("Viajes → detalle de un viaje", async ({ page }) => {
   await login(page);
   await page.goto("/viajes");
 
-  const link = page.locator('a[href^="/viajes/"]').first();
-  await expect(link).toBeVisible();
-  const href = await link.getAttribute("href");
-  await link.click();
+  // Las filas de la lista navegan con onClick (la barra lateral con viajes recientes ya no existe).
+  await page.waitForLoadState("networkidle");
+  const fila = page.locator(".trip-row:not(.trip-row--header)").first();
+  await expect(fila).toBeVisible();
+  await fila.click();
 
-  await expect(page).toHaveURL(href!);
+  await expect(page).toHaveURL(/\/viajes\/\d+$/);
   await expect(page.getByText("Chofer", { exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(errores).toEqual([]);

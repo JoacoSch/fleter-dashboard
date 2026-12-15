@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -49,6 +49,11 @@ export default function PanelPage() {
   }, [cargandoOrg, verAnalytics, puede, router]);
   const hoy = useMemo(() => hoyAR(), []);
   const [frase] = useState(() => saludo(profile?.nombre ?? "", new Date().getHours(), Math.random()));
+  const montado = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   const [rango, setRango] = useState<Rango>("mes");
   const [off, setOff] = useState(0);
@@ -125,10 +130,8 @@ export default function PanelPage() {
     <div className="fl-pantalla fl an">
       <div className="fl-pagina">
         <header className="an__cabeza fl-entra">
-          {/* La frase se elige al azar en cada visita: el servidor y el cliente pueden no coincidir. */}
-          <h1 className="fl-titulo an__saludo" suppressHydrationWarning>
-            {frase}
-          </h1>
+          {/* La frase se elige al azar en cada visita: sólo se muestra en el cliente, para no chocar con el HTML del servidor. */}
+          <h1 className="fl-titulo an__saludo">{montado ? frase : "\u00A0"}</h1>
           <p className="an__bajada">Esto es lo que pasó con tus viajes.</p>
           <div className="an__periodo">
             {rango !== "todo" && (
