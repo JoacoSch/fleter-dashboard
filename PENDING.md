@@ -7,7 +7,7 @@ updated: 2026-12-15
 <!-- Antes de tomar algo de acá, leer OPEN.md: lo que toca una decisión ABIERTA no se implementa. -->
 
 ## Now
-- [ ] Redeploy a producción con el fix de Google (main después del rebase del 15-12) y probar "Continuar con Google" en fleter.com.ar !high
+- [ ] Probar "Continuar con Google" y el registro en fleter.com.ar después del redeploy del 15-12 (el bundle ya trae popupRedirectResolver) !high
 - [ ] Probar el registro nuevo contra staging (mail, Google, 409 de DNI y `/completar-registro`): crea cuentas, pedir permiso !high
   docs/CAMBIOS-REGISTRO-14-12.md
 - [ ] Verificar contra staging el pedido del 20-10, el Precio v2 y la Tarea 5 (crea cuentas sim+…@fleter.test: pedir permiso) !high
@@ -34,6 +34,7 @@ updated: 2026-12-15
 - [ ] Licencia opcional: espera a que el backend prenda LICENCIA_OPCIONAL (docs/PEDIDO-BACKEND-20-10.md)
 
 ## Done
+- [x] Redeploy a producción con el fix de Google (15-12, main 4f41435, fleter-kuk1fbony); .next-vfy-* excluido del deploy en .vercelignore
 - [x] Google en producción roto otra vez (15-12): el deploy de cb4aa68 salió sin el fix de popupRedirectResolver (estaba sólo en local); rebase sobre origin/main
 - [x] Registro con Google ya no espera endpoint nuevo: el front usa registro-cliente con token y /completar-registro (docs/CAMBIOS-REGISTRO-14-12.md)
 - [x] Producción apunta al backend de PRODUCTION (15-12): NEXT_PUBLIC_API_URL de Vercel (production) = nombre-proyecto-back-production.up.railway.app y redeploy. Preview sigue en staging
