@@ -1,100 +1,61 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { MapPin } from "lucide-react";
 import AddressInput from "@/components/AddressInput";
+import Aviso from "@/components/Aviso";
+import MapaRuta, { type ParadaMapa } from "@/components/MapaRuta";
+import Info from "@/components/ui/Info";
+import Recibo from "@/components/ui/Recibo";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
-import type { AccesoParada, Lugar, LugarNuevo } from "@/lib/types-pyme";
-import { ACCESO_LABEL } from "@/lib/precio-v2";
-import Aviso from "@/components/Aviso";
-import Select from "@/components/Select";
+import type { Lugar } from "@/lib/types-pyme";
 
-interface Borrador {
-  /** `null` = lugar nuevo. */
-  id_lugar: number | null;
-  nombre: string;
-  direccion: string;
-  lat: number | null;
-  lng: number | null;
-  /** Precio v2: se copia a la parada cuando se usa el lugar sin indicar el acceso. */
-  acceso: AccesoParada | "";
-  pisos: string;
-}
-
-const vacio: Borrador = { id_lugar: null, nombre: "", direccion: "", lat: null, lng: null, acceso: "", pisos: "" };
-const ACCESOS: AccesoParada[] = ["PLANTA_BAJA", "ESCALERA", "ASCENSOR"];
-const conPisos = (a: Borrador["acceso"]) => a === "ESCALERA" || a === "ASCENSOR";
-
-/**
- * Lugares guardados de la PyME (Paso 4): direcciones frecuentes con nombre, para usarlas como
- * parada. Editar o borrar un lugar no cambia los viajes ni las series que ya lo usaron.
- */
+/** Lugares guardados: se eligen por nombre al asignar un viaje o programar una serie. */
 export default function LugaresPage() {
-  const { id, loading: cargandoPerfil } = useOrganizacion();
+  const { id, loading, puede, suspendida } = useOrganizacion();
+  const ve = puede("VER_VIAJES");
+  const edita = puede("GESTIONAR_VIAJES") && !suspendida;
+
   const [lugares, setLugares] = useState<Lugar[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [borrador, setBorrador] = useState<Borrador | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [guardando, setGuardando] = useState(false);
+  const [resaltado, setResaltado] = useState<number | null>(null);
 
-  const cargar = useCallback(async () => {
-    if (id == null) return;
-    try {
-      setLugares(await apiPyme.lugares(id));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudieron cargar los lugares");
-    }
-  }, [id]);
+  // Formulario
+  const [texto, setTexto] = useState("");
+  const [punto, setPunto] = useState<{ direccion: string; lat: number; lng: number } | null>(null);
+  const [nombre, setNombre] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [errorForm, setErrorForm] = useState<string | null>(null);
+  const [recien, setRecien] = useState<number | null>(null);
+  /** Clave del AddressInput: se remonta para vaciarlo después de guardar. */
+  const [claveBuscador, setClaveBuscador] = useState(0);
+
+  const [borrando, setBorrando] = useState<number | null>(null);
+  const [confirmarBorrar, setConfirmarBorrar] = useState<number | null>(null);
 
   useEffect(() => {
-    if (id == null) return;
+    if (id == null || !ve) return;
     apiPyme
       .lugares(id)
       .then(setLugares)
       .catch((e) => setError(e instanceof Error ? e.message : "No se pudieron cargar los lugares"));
-  }, [id]);
+  }, [id, ve]);
 
-  async function guardar(e: React.FormEvent) {
-    e.preventDefault();
-    if (id == null || !borrador) return;
-    setFormError(null);
-    const nombre = borrador.nombre.trim();
-    if (!nombre) return setFormError("Poné un nombre para reconocerlo (por ejemplo, «Depósito Pilar»).");
-    if (borrador.lat == null || borrador.lng == null) {
-      return setFormError("Seleccioná la dirección desde el menú de sugerencias para confirmar la ubicación.");
-    }
-    const datos: LugarNuevo = { nombre, direccion: borrador.direccion.trim(), lat: borrador.lat, lng: borrador.lng };
-    if (borrador.acceso) {
-      datos.acceso_por_defecto = borrador.acceso;
-      if (conPisos(borrador.acceso)) {
-        const n = Number(borrador.pisos.trim());
-        if (!borrador.pisos.trim() || !Number.isInteger(n) || n < 0 || n > 60) {
-          return setFormError("Con escalera o ascensor, indicá los pisos (0 a 60).");
-        }
-        datos.pisos_por_defecto = n;
-      } else {
-        datos.pisos_por_defecto = null;
-      }
-    }
+  async function guardar() {
+    if (id == null || !punto || !nombre.trim()) return;
     setGuardando(true);
+    setErrorForm(null);
     try {
-      if (borrador.id_lugar == null) await apiPyme.crearLugar(id, datos);
-      else await apiPyme.editarLugar(id, borrador.id_lugar, datos);
-      setAviso(borrador.id_lugar == null ? `Guardamos «${nombre}».` : `Actualizamos «${nombre}». Los viajes ya creados no cambian.`);
-      setBorrador(null);
-      await cargar();
-    } catch (err) {
-      setFormError(
-        (err as { status?: number })?.status === 409
-          ? "El lugar cambió mientras lo editabas. Recargamos la lista: probá de nuevo."
-          : err instanceof Error
-            ? err.message
-            : "No se pudo guardar el lugar"
-      );
-      if ((err as { status?: number })?.status === 409) await cargar();
+      const l = await apiPyme.crearLugar(id, { nombre: nombre.trim(), direccion: punto.direccion, lat: punto.lat, lng: punto.lng });
+      setLugares((ls) => [l, ...(ls ?? [])]);
+      setRecien(l.id_lugar);
+      setPunto(null);
+      setNombre("");
+      setTexto("");
+      setClaveBuscador((k) => k + 1);
+    } catch (e) {
+      setErrorForm(e instanceof Error ? e.message : "No se pudo guardar el lugar");
     } finally {
       setGuardando(false);
     }
@@ -102,158 +63,135 @@ export default function LugaresPage() {
 
   async function borrar(l: Lugar) {
     if (id == null) return;
-    if (!window.confirm(`¿Borrar «${l.nombre}»? Los viajes y series que ya lo usan no cambian.`)) return;
-    setAviso(null);
+    setBorrando(l.id_lugar);
     try {
       await apiPyme.borrarLugar(id, l.id_lugar);
-      setAviso(`Borramos «${l.nombre}».`);
-      await cargar();
+      setLugares((ls) => (ls ?? []).filter((x) => x.id_lugar !== l.id_lugar));
+      setConfirmarBorrar(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo borrar el lugar");
+    } finally {
+      setBorrando(null);
     }
   }
 
-  const formulario = borrador && (
-    <form className="card stack" onSubmit={guardar} style={{ maxWidth: 560 }}>
-      <p className="card-title">{borrador.id_lugar == null ? "Nuevo lugar" : "Editar lugar"}</p>
-      <div>
-        <label className="metric__label" htmlFor="lugar-nombre">Nombre</label>
-        <input
-          id="lugar-nombre"
-          className="input"
-          maxLength={80}
-          value={borrador.nombre}
-          onChange={(e) => setBorrador({ ...borrador, nombre: e.target.value })}
-          placeholder="Depósito Pilar"
-          style={{ width: "100%" }}
-        />
-        <p className="note" style={{ marginTop: 6 }}>Sólo lo ve tu PyME. El chofer ve la dirección.</p>
-      </div>
-      <div>
-        <label className="metric__label">Dirección</label>
-        <AddressInput
-          placeholder="Calle y número"
-          value={borrador.direccion}
-          onChange={(text) => setBorrador({ ...borrador, direccion: text, lat: null, lng: null })}
-          onSelect={({ address, lat, lng }) => setBorrador({ ...borrador, direccion: address, lat, lng })}
-          onClear={() => setBorrador({ ...borrador, lat: null, lng: null })}
-        />
-      </div>
-      <div className="form-row">
-        <div>
-          <label className="metric__label" htmlFor="lugar-acceso">Acceso</label>
-          <Select
-            id="lugar-acceso"
-            value={borrador.acceso}
-            placeholder="Sin indicar"
-            onChange={(a) => setBorrador({ ...borrador, acceso: a, pisos: conPisos(a) ? borrador.pisos : "" })}
-            opciones={ACCESOS.map((a) => ({ value: a, label: ACCESO_LABEL[a] }))}
-          />
-        </div>
-        {conPisos(borrador.acceso) && (
-          <div>
-            <label className="metric__label" htmlFor="lugar-pisos">Pisos</label>
-            <input
-              id="lugar-pisos"
-              className="input"
-              inputMode="numeric"
-              value={borrador.pisos}
-              onChange={(e) => setBorrador({ ...borrador, pisos: e.target.value })}
-            />
+  if (!loading && !ve) {
+    return (
+      <div className="fl fl-pantalla">
+        <div className="fl-pagina">
+          <div className="fl-sin-permiso">
+            <h1 className="fl-titulo">Lugares guardados</h1>
+            <p className="fl-sub">No tenés permiso para ver los lugares. Pedíselo al dueño de la PyME desde Equipo.</p>
           </div>
-        )}
+        </div>
       </div>
-      <p className="note" style={{ marginTop: -6 }}>Se usa en cada viaje que pase por acá, salvo que indiques otro. La escalera suma al precio.</p>
-      {formError && <Aviso>{formError}</Aviso>}
-      <div className="cluster">
-        <button type="submit" className="btn btn--primary" disabled={guardando}>
-          {guardando ? "Guardando..." : "Guardar"}
-        </button>
-        <button type="button" className="btn btn--ghost" onClick={() => { setBorrador(null); setFormError(null); }}>
-          Cancelar
-        </button>
-      </div>
-    </form>
-  );
+    );
+  }
+
+  const paradas: ParadaMapa[] = punto ? [{ orden: 1, direccion: punto.direccion, latitud: punto.lat, longitud: punto.lng, etiqueta: nombre.trim() || "Lugar nuevo" }] : [];
 
   return (
-    <div className="page-wide">
-      <div className="section-header section-header--top">
-        <div>
-          <h2>Lugares guardados</h2>
-          <p>Direcciones que usás seguido. Elegilas como parada al pedir un viaje o programar una serie.</p>
-        </div>
-        {!borrador && (
-          <button type="button" className="btn btn--primary" onClick={() => { setBorrador(vacio); setAviso(null); }}>
-            Guardar un lugar
-          </button>
+    <div className="fl fl-pantalla lu">
+      <div className="lu__izq">
+        <h1 className="fl-titulo">Lugares guardados</h1>
+        <p className="fl-sub lu__bajada">Direcciones que usás seguido. Aparecen con este nombre al asignar un viaje o programar una serie.</p>
+
+        {suspendida && <Aviso tipo="warn">Tu PyME está suspendida: no podés guardar ni borrar lugares hasta regularizar el plan.</Aviso>}
+
+        {edita && (
+          <Recibo className="lu-form" cuerpo="lu-form__cuerpo">
+            <h2 className="lu__sub">Guardar un lugar</h2>
+            <div className="fl-campo">
+              <span className="fl-etiqueta">Dirección</span>
+              <div className="lu-buscar">
+                <AddressInput
+                  key={claveBuscador}
+                  placeholder="Buscá una dirección"
+                  value={texto}
+                  onChange={(t) => {
+                    setTexto(t);
+                    setPunto(null);
+                  }}
+                  onSelect={(p) => {
+                    setTexto(p.address);
+                    setPunto({ direccion: p.address, lat: p.lat, lng: p.lng });
+                  }}
+                  onClear={() => setPunto(null)}
+                />
+              </div>
+            </div>
+            {punto && (
+              <div className="lu-form__resto fl-imprime">
+                <label className="fl-campo">
+                  <span className="fl-etiqueta lu-etq">
+                    Nombre <Info>Es para tu equipo: el chofer sólo ve la dirección.</Info>
+                  </span>
+                  <input className="fl-campo__control" maxLength={80} placeholder="Ej.: Depósito Corrientes" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+                </label>
+                {errorForm && <p className="fl-error">{errorForm}</p>}
+                <button type="button" className="fl-btn fl-btn--principal" disabled={!nombre.trim() || guardando} onClick={guardar}>
+                  {guardando ? "Guardando…" : "Guardar lugar"}
+                </button>
+              </div>
+            )}
+          </Recibo>
         )}
+
+        <section className="lu-lista fl-tarjeta">
+          <div className="lu-lista__cabeza">
+            <h2 className="lu__sub">Tus lugares</h2>
+            {lugares && <span className="fl-sub">{lugares.length}</span>}
+          </div>
+          {error && <Aviso>{error}</Aviso>}
+          {lugares === null && !error ? (
+            [0, 1, 2].map((i) => <span key={i} className="fl-esq" style={{ height: 48, margin: "6px 0" }} />)
+          ) : lugares && lugares.length === 0 ? (
+            <p className="fl-sub lu-lista__vacia">Todavía no guardaste lugares. Buscá una dirección arriba para empezar.</p>
+          ) : (
+            <ul>
+              {lugares?.map((l) => (
+                <li
+                  key={l.id_lugar}
+                  className={`lu-fila${resaltado === l.id_lugar ? " is-sobre" : ""}${recien === l.id_lugar ? " is-nuevo" : ""}`}
+                  onMouseEnter={() => setResaltado(l.id_lugar)}
+                  onMouseLeave={() => setResaltado(null)}
+                >
+                  <MapPin size={18} className="lu-fila__pin" />
+                  <span className="lu-fila__txt">
+                    <strong>{l.nombre}</strong>
+                    <small>{l.direccion}</small>
+                  </span>
+                  {edita &&
+                    (confirmarBorrar === l.id_lugar ? (
+                      <span className="lu-fila__conf">
+                        <button type="button" className="fl-btn fl-btn--peligro-texto" disabled={borrando === l.id_lugar} onClick={() => borrar(l)}>
+                          {borrando === l.id_lugar ? "Borrando…" : "Sí, borrar"}
+                        </button>
+                        <button type="button" className="fl-btn fl-btn--texto" onClick={() => setConfirmarBorrar(null)}>
+                          No
+                        </button>
+                      </span>
+                    ) : (
+                      <button type="button" className="fl-btn fl-btn--peligro-texto lu-fila__borrar" onClick={() => setConfirmarBorrar(l.id_lugar)}>
+                        Borrar
+                      </button>
+                    ))}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
 
-      {error && <Aviso>{error}</Aviso>}
-      {aviso && <p className="note mb-18">{aviso}</p>}
-      {borrador?.id_lugar == null && formulario && <div className="mb-18">{formulario}</div>}
-
-      {(cargandoPerfil || (!lugares && !error)) && (
-        <div className="card perfil-stack">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="skeleton" style={{ height: 48 }} />
-          ))}
-        </div>
-      )}
-
-      {lugares && lugares.length === 0 && !borrador && (
-        <div className="empty-state empty-state--solid">
-          <div className="empty-state__icon"><MapPin size={22} /></div>
-          <p className="empty-state__title">Todavía no guardaste lugares</p>
-          <p className="empty-state__text">
-            Guardá tu depósito o tus clientes frecuentes y dejá de escribir la misma dirección en cada viaje.
-          </p>
-          <button type="button" className="btn btn--primary" onClick={() => setBorrador(vacio)}>Guardar un lugar</button>
-        </div>
-      )}
-
-      {lugares && lugares.length > 0 && (
-        <div className="admin-table">
-          {lugares.map((l) =>
-            borrador?.id_lugar === l.id_lugar ? (
-              <div key={l.id_lugar} style={{ padding: 12 }}>{formulario}</div>
-            ) : (
-              <div key={l.id_lugar} className="admin-table__row" style={{ gridTemplateColumns: "1fr 2fr auto" }}>
-                <span className="admin-table__strong">{l.nombre}</span>
-                <span className="admin-table__muted">
-                  {l.direccion}
-                  {l.acceso_por_defecto
-                    ? ` · ${ACCESO_LABEL[l.acceso_por_defecto]}${l.pisos_por_defecto ? ` (${l.pisos_por_defecto} pisos)` : ""}`
-                    : ""}
-                </span>
-                <span className="cluster">
-                  <button
-                    type="button"
-                    className="btn btn--sm"
-                    onClick={() => {
-                      setBorrador({
-                        id_lugar: l.id_lugar,
-                        nombre: l.nombre,
-                        direccion: l.direccion,
-                        lat: l.lat,
-                        lng: l.lng,
-                        acceso: l.acceso_por_defecto ?? "",
-                        pisos: l.pisos_por_defecto != null ? String(l.pisos_por_defecto) : "",
-                      });
-                      setFormError(null);
-                      setAviso(null);
-                    }}
-                  >
-                    Editar
-                  </button>
-                  <button type="button" className="btn btn--sm btn--danger" onClick={() => borrar(l)}>Borrar</button>
-                </span>
-              </div>
-            )
-          )}
-        </div>
-      )}
+      <div className="lu__mapa">
+        <MapaRuta
+          paradas={paradas}
+          textoVacio=""
+          lugares={(lugares ?? []).map((l) => ({ id: l.id_lugar, nombre: l.nombre, lat: l.lat, lng: l.lng }))}
+          resaltado={resaltado ?? recien}
+          encuadrarLugares
+        />
+      </div>
     </div>
   );
 }
