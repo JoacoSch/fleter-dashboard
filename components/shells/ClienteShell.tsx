@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket } from "@/hooks/useSocket";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
@@ -61,7 +61,12 @@ export default function ClienteShell({
   const nombre = profile?.nombre ?? user.nombre;
   const apellido = profile?.apellido ?? user.apellido;
   const orgId = profile?.organizacion?.id_organizacion ?? user.organizacion?.id_organizacion ?? null;
-  const { puede, suspendida, suscripcion } = useOrganizacion();
+  const org = useOrganizacion();
+  const { suspendida, suscripcion } = org;
+  // En MOCK el perfil ya existe en el primer render del cliente (no en el servidor): filtrar el menú
+  // por permisos recién después de montar evita que el HTML del servidor no coincida.
+  const montado = useSyncExternalStore(() => () => {}, () => true, () => false);
+  const puede = montado ? org.puede : () => true;
   const verViajes = puede("VER_VIAJES");
 
   const pathname = usePathname();
