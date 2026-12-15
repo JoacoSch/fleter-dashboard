@@ -27,6 +27,8 @@ import { orgResumenMock } from "@/lib/mocks-permisos";
 
 interface UserProfile {
   id: string;
+  /** De `GET /api/auth/me` (el id de la DB; `id` no viene del back). */
+  id_usuario?: number;
   nombre: string;
   apellido: string;
   email: string;
@@ -122,6 +124,7 @@ const MOCK_ROLE = (process.env.NEXT_PUBLIC_MOCK_ROLE ?? "CLIENTE") as UserProfil
 
 const MOCK_PROFILE: UserProfile = {
   id: "mock-1",
+  id_usuario: 1,
   nombre: "Joaquín",
   apellido: "Test",
   email: "joaco@fleter.com",
