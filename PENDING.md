@@ -13,8 +13,7 @@ updated: 2026-11-14
   docs/CAMBIOS-BACK-13-11.md
 - [ ] Login en producción: agregar fleter.com.ar (y www) a los dominios autorizados de Firebase (fletes-8faba → Authentication → Settings) !high
   Hoy solo están localhost y los de firebaseapp/web.app: "Entrar con Google" falla en fleter.com.ar (auth/unauthorized-domain)
-- [ ] Producción apunta al backend de STAGING (NEXT_PUBLIC_API_URL en Vercel): confirmar si es a propósito !high
-  Un usuario que solo existe en el backend de production recibe "Usuario no registrado"
+- [ ] Probar fleter.com.ar contra el backend de producción (login, registro, viaje): el cambio del 15-12 no se abrió en un navegador !high
 
 ## Next
 - [ ] Prender NEXT_PUBLIC_LICENCIA_OPCIONAL cuando el backend prenda LICENCIA_OPCIONAL
@@ -33,6 +32,7 @@ updated: 2026-11-14
 - [ ] Licencia opcional: espera a que el backend prenda LICENCIA_OPCIONAL (docs/PEDIDO-BACKEND-20-10.md)
 
 ## Done
+- [x] Producción apunta al backend de PRODUCTION (15-12): NEXT_PUBLIC_API_URL de Vercel (production) = nombre-proyecto-back-production.up.railway.app y redeploy. Preview sigue en staging
 - [x] Deploy a producción del 15-12 (main cb4aa68, registro que entra directo) con la CLI: fleter.com.ar
 - [x] Registro de PyME que entra directo (14-12): cuenta en Firebase desde el front + `registro-cliente` con token; registro con Google; pantalla `/completar-registro` (docs/CAMBIOS-REGISTRO-14-12.md)
 - [x] Commit y push a main de la tanda del 13-11 (contrato nuevo, D2 cerrada, Precio v2, Tarea 5)
