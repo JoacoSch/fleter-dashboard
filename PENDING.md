@@ -1,12 +1,14 @@
 ---
 project: Fleter dashboard
 status: active        # active | paused | done
-updated: 2026-11-14
+updated: 2026-12-15
 ---
 
 <!-- Antes de tomar algo de acá, leer OPEN.md: lo que toca una decisión ABIERTA no se implementa. -->
 
 ## Now
+- [ ] Revisar y mergear el PR del rediseño de la PyME (rama `rediseno-pyme`) y probarlo contra staging !high
+  docs/CAMBIOS-REDISENO-12-2026.md → "Qué falta probar contra staging" (borrar cuenta crea y borra cuentas: pedir permiso)
 - [ ] Probar el registro nuevo contra staging (mail, Google, 409 de DNI y `/completar-registro`): crea cuentas, pedir permiso !high
   docs/CAMBIOS-REGISTRO-14-12.md
 - [ ] Verificar contra staging el pedido del 20-10, el Precio v2 y la Tarea 5 (crea cuentas sim+…@fleter.test: pedir permiso) !high
@@ -28,10 +30,12 @@ updated: 2026-11-14
 ## Blocked
 - [ ] D1 segmento y D3 cobro: abiertas hasta tener datos de clientes y facturas (OPEN.md)
 - [ ] Capacidad del vehículo (kg, m³, pallets): el backend no la modela todavía (context/tasks/pendiente.md)
+- [ ] Rediseño: agenda del chofer (horas ocupadas), cantidad de viajes por chofer y por lugar, "Semana por medio" y "Avisos por mail" no existen en el back: quedaron ocultos (docs/CAMBIOS-REDISENO-12-2026.md)
 - [ ] Registro de usuarios no atómico, deja cuentas huérfanas: lo arregla el backend (context/tasks/pendiente.md)
 - [ ] Licencia opcional: espera a que el backend prenda LICENCIA_OPCIONAL (docs/PEDIDO-BACKEND-20-10.md)
 
 ## Done
+- [x] Rediseño de la web de la PyME (12-2026): encabezado, 9 pantallas, permisos, suscripción, analytics del back y borrar cuenta, recorrido en MOCK
 - [x] Producción apunta al backend de PRODUCTION (15-12): NEXT_PUBLIC_API_URL de Vercel (production) = nombre-proyecto-back-production.up.railway.app y redeploy. Preview sigue en staging
 - [x] Deploy a producción del 15-12 (main cb4aa68, registro que entra directo) con la CLI: fleter.com.ar
 - [x] Registro de PyME que entra directo (14-12): cuenta en Firebase desde el front + `registro-cliente` con token; registro con Google; pantalla `/completar-registro` (docs/CAMBIOS-REGISTRO-14-12.md)

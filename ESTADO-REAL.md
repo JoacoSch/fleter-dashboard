@@ -36,6 +36,27 @@ Tres tandas de trabajo, todas sobre el árbol sucio:
 **Nada de esto está verificado contra el backend real.** Sigue sin haber una sola
 evidencia en el repo de una corrida end-to-end contra Railway.
 
+## Qué cambió en 12-2026 (rediseño de la web de la PyME)
+
+Detalle, lo que quedó oculto y lo que falta probar: **`docs/CAMBIOS-REDISENO-12-2026.md`**. Rama
+`rediseno-pyme`. Todo **EXISTE-SIN-PROBAR** contra staging; recorrido en navegador en MOCK (dueño,
+miembro con `VER_VIAJES,ANALYTICS` y PyME suspendida). lint, Vitest (97), build y Playwright (12)
+en verde.
+
+| Feature | Archivos | Estado |
+|---|---|---|
+| Encabezado arriba (reemplaza la barra lateral), menú por permisos, aviso de suspensión | `components/shells/ClienteShell.tsx`, `components/ui/*`, `styles/pyme/*` | EXISTE-SIN-PROBAR |
+| Permisos, dueño y suscripción (`puede`, `suspendida`), socket `permisos_actualizados` | `hooks/useOrganizacion.ts`, `lib/types-pyme.ts`, `lib/api.ts` | EXISTE-SIN-PROBAR |
+| Acceso con pestañas | `components/acceso/Acceso.tsx`, `app/(auth)/**` | EXISTE-SIN-PROBAR |
+| Analytics del back (sin BFF) | `app/(cliente)/panel`, `lib/analytics-pyme.ts`, `components/analytics` | EXISTE-SIN-PROBAR |
+| Asignar y editar un viaje (paradas desde lugares, `estimar-precio`) | `components/asignar/*`, `lib/asignar.ts` | EXISTE-SIN-PROBAR |
+| Programar una serie (días de la semana o del mes) | `components/asignar/ProgramarSerie.tsx`, `lib/series.ts` | EXISTE-SIN-PROBAR |
+| Choferes, Lugares, Equipo (permisos, transferir, historial) y Perfil (borrar cuenta) | `app/(cliente)/{choferes,lugares,equipo,perfil}`, `lib/equipo.ts` | EXISTE-SIN-PROBAR |
+
+**Ya no son ciertas:** la barra lateral y el banner de viaje en curso de la PyME, el BFF
+`app/api/analytics/cliente`, `ViajeForm` / `SerieForm` / `CotizacionPrecio` / `MapaParadas`
+(borrados) y "Promover / Degradar" (el back sacó `PUT /miembros/:id/rol`).
+
 ## Qué cambió el 09-10 (modelo nuevo: PyME, choferes y viaje interno)
 
 Detalle y límites: **`docs/CAMBIOS-MODELO-NUEVO.md`**. Todo **EXISTE-SIN-PROBAR** contra el
