@@ -62,10 +62,11 @@ export default function ClienteShell({
   const apellido = profile?.apellido ?? user.apellido;
   const orgId = profile?.organizacion?.id_organizacion ?? user.organizacion?.id_organizacion ?? null;
   const org = useOrganizacion();
-  const { suspendida, suscripcion } = org;
+  const { suscripcion } = org;
   // En MOCK el perfil ya existe en el primer render del cliente (no en el servidor): filtrar el menú
-  // por permisos recién después de montar evita que el HTML del servidor no coincida.
+  // por permisos y mostrar la suspensión recién después de montar evita que el HTML no coincida.
   const montado = useSyncExternalStore(() => () => {}, () => true, () => false);
+  const suspendida = montado && org.suspendida;
   const puede = montado ? org.puede : () => true;
   const verViajes = puede("VER_VIAJES");
 

@@ -30,7 +30,7 @@ const patente = (p: string) => {
 
 /** Choferes vinculados a la PyME: lista a la izquierda, ficha en un recibo a la derecha. */
 export default function ChoferesPage() {
-  const { id, loading, puede, suspendida } = useOrganizacion();
+  const { id, loading, puede } = useOrganizacion();
   const verViajes = puede("VER_VIAJES");
   const gestiona = puede("CHOFERES");
   const lee = gestiona || puede("GESTIONAR_VIAJES");
@@ -173,7 +173,7 @@ export default function ChoferesPage() {
                   orgId={id}
                   chofer={chofer}
                   enViaje={verViajes ? enViaje.has(chofer.id_conductor) : null}
-                  gestiona={gestiona && !suspendida}
+                  gestiona={gestiona}
                   onDesvinculado={(texto) => {
                     setAviso({ tipo: "ok", texto });
                     cargar();
