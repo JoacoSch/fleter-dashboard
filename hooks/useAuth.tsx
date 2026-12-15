@@ -23,6 +23,7 @@ import { api, esStatus } from "@/lib/api";
 import { MOCK } from "@/lib/config";
 import type { Rol } from "@/lib/roles";
 import type { OrganizacionResumen } from "@/lib/types-pyme";
+import { orgResumenMock } from "@/lib/mocks-permisos";
 
 interface UserProfile {
   id: string;
@@ -30,6 +31,10 @@ interface UserProfile {
   apellido: string;
   email: string;
   rol: Rol;
+  /** De `GET /api/auth/me`. Opcionales porque el perfil MOCK y el de Firebase pueden no traerlos. */
+  dni?: string;
+  telefono?: string | null;
+  fecha_registro?: string;
   /** CLIENTE: su PyME activa, o `null` si todavía no pertenece a ninguna. */
   organizacion?: OrganizacionResumen | null;
   /** CONDUCTOR: PyMEs a las que está vinculado. */
@@ -98,6 +103,13 @@ interface AuthContextValue extends AuthState {
   registerGerente: (data: RegisterGerenteData) => Promise<void>;
   /** Vuelve a pedir /auth/me (tras crear una PyME o canjear un código). */
   refreshProfile: () => Promise<void>;
+  /** `PUT /api/auth/perfil` (nombre, apellido, teléfono) y aplica el resultado al perfil. */
+  actualizarPerfil: (datos: { nombre?: string; apellido?: string; telefono?: string }) => Promise<void>;
+  /**
+   * `DELETE /api/auth/cuenta`. Si sale bien cierra la sesión local (la cuenta de Firebase ya no
+   * existe). Los errores (`REAUTENTICAR`, `DUENO_CON_MIEMBROS`, `VIAJE_EN_CURSO`) se tiran tal cual.
+   */
+  borrarCuenta: () => Promise<void>;
   logout: () => Promise<void>;
   sendRecovery: (email: string) => Promise<void>;
 }
@@ -113,10 +125,13 @@ const MOCK_PROFILE: UserProfile = {
   nombre: "Joaquín",
   apellido: "Test",
   email: "joaco@fleter.com",
+  dni: "30123456",
+  telefono: "+5491112345678",
+  fecha_registro: "2026-01-15T00:00:00.000Z",
   rol: MOCK_ROLE,
   organizacion:
     MOCK_ROLE === "CLIENTE"
-      ? { id_organizacion: 1, nombre: "PyME Demo S.A.", estado: "TRIAL", rol: "RESPONSABLE" }
+      ? orgResumenMock()
       : undefined,
   organizaciones:
     MOCK_ROLE === "CONDUCTOR" ? [{ id_organizacion: 1, nombre: "PyME Demo S.A." }] : undefined,
@@ -326,13 +341,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, profile, role: profile.rol }));
   }, []);
 
+  const actualizarPerfil = useCallback(async (datos: { nombre?: string; apellido?: string; telefono?: string }) => {
+    const nuevo = await api.put<Partial<UserProfile>>("/api/auth/perfil", datos);
+    setState((prev) =>
+      prev.profile
+        ? {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              nombre: nuevo.nombre ?? prev.profile.nombre,
+              apellido: nuevo.apellido ?? prev.profile.apellido,
+              telefono: nuevo.telefono ?? prev.profile.telefono,
+            },
+          }
+        : prev
+    );
+  }, []);
+
+  const borrarCuenta = useCallback(async () => {
+    await api.delete("/api/auth/cuenta");
+    if (MOCK) {
+      document.cookie = "token=; path=/; max-age=0";
+      setState(SIN_SESION);
+      return;
+    }
+    // La cuenta de Firebase ya se borró en el backend: signOut puede fallar, la sesión local se limpia igual.
+    await signOut(getFirebaseAuth()).catch(() => {});
+    await clearCookieToken();
+    setState(SIN_SESION);
+  }, []);
+
   const sendRecovery = useCallback(async (email: string) => {
     if (MOCK) return;
     await sendPasswordResetEmail(getFirebaseAuth(), email);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ ...state, login, loginWithGoogle, register, completarRegistro, registerConductor, registerGerente, refreshProfile, logout, sendRecovery }}>
+    <AuthContext.Provider value={{ ...state, login, loginWithGoogle, register, completarRegistro, registerConductor, registerGerente, refreshProfile, actualizarPerfil, borrarCuenta, logout, sendRecovery }}>
       {children}
     </AuthContext.Provider>
   );

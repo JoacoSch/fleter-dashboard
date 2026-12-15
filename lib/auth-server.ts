@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { homeForRole, type Rol } from "./roles";
 import type { OrganizacionResumen } from "./types-pyme";
+import { orgResumenMock } from "./mocks-permisos";
 
 const API_URL =
   process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
@@ -39,7 +40,7 @@ const MOCK_SESSION: SessionUser = {
   fecha_registro: "2026-01-15T00:00:00.000Z",
   organizacion:
     MOCK_ROLE === "CLIENTE"
-      ? { id_organizacion: 1, nombre: "PyME Demo S.A.", estado: "TRIAL", rol: "RESPONSABLE" }
+      ? orgResumenMock()
       : undefined,
   organizaciones:
     MOCK_ROLE === "CONDUCTOR" ? [{ id_organizacion: 1, nombre: "PyME Demo S.A." }] : undefined,

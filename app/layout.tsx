@@ -6,6 +6,7 @@ import {
   JetBrains_Mono,
 } from "next/font/google";
 import "./globals.css";
+import "./pyme.css";
 import { AuthProvider } from "@/hooks/useAuth";
 import GoogleMapsProvider from "@/components/GoogleMapsProvider";
 
@@ -18,7 +19,7 @@ const archivoblack = Archivo_Black({
 const manrope = Manrope({
   variable: "--font-manrope",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
 const josefinSans = Josefin_Sans({
@@ -30,7 +31,7 @@ const josefinSans = Josefin_Sans({
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["400", "500", "700"],
 });
 
 export const metadata: Metadata = {

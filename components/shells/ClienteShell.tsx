@@ -2,33 +2,50 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useSocket } from "@/hooks/useSocket";
+import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
-import { formatARS, fmtDate } from "@/lib/utils";
-import { ESTADO_LABEL_ACTIVO, esEnCurso } from "@/lib/estados";
-import { BarChart2, ClipboardList, Truck, FileText, User, LogOut, Users, IdCard, Repeat, MapPin, X } from "lucide-react";
-import TemaToggle from "@/components/TemaToggle";
+import { esEnCurso } from "@/lib/estados";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth-server";
-import AppShell from "@/components/shells/AppShell";
+import type { Permiso } from "@/lib/types-pyme";
 import Isotipo from "@/components/Isotipo";
 import Aviso from "@/components/Aviso";
+import Capsula, { type ItemCapsula } from "@/components/ui/Capsula";
 import { SesionServidorProvider } from "@/hooks/useSesionServidor";
 
-interface RecentViaje {
+interface ViajeResumen {
   id_viaje: number;
-  precio_real?: number | null;
-  precio_estimado?: number | null;
-  fecha_programada: string;
   estado: string;
-  paradas: { orden: number; direccion: string | null }[];
 }
 
-const ACTIVE_ESTADO_LABELS: Record<string, string> = {
-  ...ESTADO_LABEL_ACTIVO,
-  CARGANDO: "Cargando mercadería",
+type Seccion = "analytics" | "viajes" | "en-curso" | "series" | "lugares" | "facturacion" | "choferes" | "equipo";
+
+/** Sección del menú que corresponde a la ruta (`null` en Asignar, Perfil y las que no están en el menú). */
+export function seccionDeRuta(pathname: string): Seccion | null {
+  if (pathname === "/panel") return "analytics";
+  if (pathname === "/viaje-activo") return "en-curso";
+  if (pathname === "/viajes" || /^\/viajes\/\d+/.test(pathname)) return "viajes";
+  if (pathname.startsWith("/series")) return "series";
+  if (pathname.startsWith("/lugares")) return "lugares";
+  if (pathname.startsWith("/facturacion")) return "facturacion";
+  if (pathname.startsWith("/choferes")) return "choferes";
+  if (pathname.startsWith("/equipo")) return "equipo";
+  return null;
+}
+
+/** Quién ve cada ítem del menú (pedido del 12-2026). Equipo, siempre. */
+const PERMISO_DE: Record<Seccion, Permiso[] | null> = {
+  analytics: ["ANALYTICS"],
+  viajes: ["VER_VIAJES"],
+  "en-curso": ["VER_VIAJES"],
+  series: ["VER_VIAJES"],
+  lugares: ["VER_VIAJES"],
+  facturacion: ["VER_VIAJES"],
+  choferes: ["CHOFERES", "GESTIONAR_VIAJES"],
+  equipo: null,
 };
 
 export default function ClienteShell({
@@ -38,63 +55,42 @@ export default function ClienteShell({
   user: SessionUser;
   children: ReactNode;
 }) {
-  // El guard server-side (requireRole) ya garantizó la sesión y el rol antes
-  // de renderizar. Usamos `user` (resuelto en el servidor) como identidad
-  // estable y `useAuth` solo para empresa (si está) y para cerrar sesión.
-  const { profile, logout } = useAuth();
+  // El guard server-side (requirePyme) ya garantizó la sesión y el rol antes de renderizar. `user`
+  // (resuelto en el servidor) es la identidad estable; `useAuth` trae el perfil vivo.
+  const { profile, refreshProfile } = useAuth();
   const nombre = profile?.nombre ?? user.nombre;
   const apellido = profile?.apellido ?? user.apellido;
-  const empresa = profile?.organizacion?.nombre ?? user.organizacion?.nombre ?? "";
   const orgId = profile?.organizacion?.id_organizacion ?? user.organizacion?.id_organizacion ?? null;
+  const { puede, suspendida, suscripcion } = useOrganizacion();
+  const verViajes = puede("VER_VIAJES");
 
   const pathname = usePathname();
   const router = useRouter();
 
-  const [recentViajes, setRecentViajes] = useState<RecentViaje[]>([]);
   const [totalViajes, setTotalViajes] = useState(0);
-  const [activeViajes, setActiveViajes] = useState<RecentViaje[]>([]);
-  const [menuOpen, setMenuOpen] = useState(false);
-  /**
-   * El banner de viaje en curso se puede ocultar. Se recuerda para qué viajes se
-   * ocultó: si arranca otro, vuelve a aparecer.
-   */
-  const [bannerOculto, setBannerOculto] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [activos, setActivos] = useState<ViajeResumen[]>([]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    function handler(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [menuOpen]);
-
-  const aplicarViajes = useCallback((data: RecentViaje[]) => {
+  const aplicarViajes = useCallback((data: ViajeResumen[]) => {
     setTotalViajes(data.length);
     // "En curso" = físicamente arrancado. Un viaje asignado o confirmado no es un viaje en curso.
-    setActiveViajes(data.filter((v) => esEnCurso(v.estado)));
-    const sorted = [...data].sort(
-      (a, b) => new Date(b.fecha_programada).getTime() - new Date(a.fecha_programada).getTime()
-    );
-    setRecentViajes(sorted.slice(0, 5));
+    setActivos(data.filter((v) => esEnCurso(v.estado)));
   }, []);
 
   useEffect(() => {
-    if (orgId == null) return;
+    if (orgId == null || !verViajes) return;
     apiPyme.viajes(orgId).then(aplicarViajes).catch(() => {});
-  }, [orgId, aplicarViajes]);
+  }, [orgId, verViajes, aplicarViajes]);
 
-  // Tiempo real: la sala `organizacion:{id}` trae los eventos de todos los viajes de la PyME.
-  // Ante cualquier cambio se relee la lista (los payloads son parciales).
+  // Tiempo real: la sala `organizacion:{id}` trae los eventos de todos los viajes de la PyME (sólo a
+  // quien tiene VER_VIAJES). Ante cualquier cambio se relee la lista (los payloads son parciales).
   const { socket } = useSocket();
   const [avisos, setAvisos] = useState<{ id: number; texto: string; id_viaje: number }[]>([]);
 
   useEffect(() => {
     if (!socket || orgId == null) return;
-    const refrescar = () => void apiPyme.viajes(orgId).then(aplicarViajes).catch(() => {});
+    const refrescar = () => {
+      if (verViajes) void apiPyme.viajes(orgId).then(aplicarViajes).catch(() => {});
+    };
     const avisar = (texto: string, id_viaje: number) =>
       setAvisos((prev) => [{ id: Date.now() + id_viaje, texto, id_viaje }, ...prev].slice(0, 3));
 
@@ -120,11 +116,24 @@ export default function ClienteShell({
       avisar(`VJ-${d.id_viaje} venció: el chofer no lo inició a tiempo.`, d.id_viaje);
       refrescar();
     };
+    // Permisos o membresía que cambian en vivo: se relee el perfil sin recargar. Si lo sacaron de
+    // la PyME (o se fue desde otra pestaña), queda huérfano: a onboarding.
+    const onPermisos = (d: { id_organizacion: number; miembro?: boolean }) => {
+      if (d.miembro === false) {
+        void refreshProfile().finally(() => router.replace("/onboarding"));
+        return;
+      }
+      void refreshProfile();
+    };
+    const onSuscripcion = () => void refreshProfile();
+
     // Una serie trae un solo evento con todos sus viajes (no un `viaje:asignado` por cada uno).
     socket.on("serie:asignada", refrescar);
     socket.on("viaje:rechazado", onRechazado);
     socket.on("viaje:cancelado", onCancelado);
     socket.on("viaje:vencido", onVencido);
+    socket.on("organizacion:permisos_actualizados", onPermisos);
+    socket.on("organizacion:suscripcion_actualizada", onSuscripcion);
 
     return () => {
       for (const ev of eventos) socket.off(ev, refrescar);
@@ -132,205 +141,97 @@ export default function ClienteShell({
       socket.off("viaje:rechazado", onRechazado);
       socket.off("viaje:cancelado", onCancelado);
       socket.off("viaje:vencido", onVencido);
+      socket.off("organizacion:permisos_actualizados", onPermisos);
+      socket.off("organizacion:suscripcion_actualizada", onSuscripcion);
     };
-  }, [socket, orgId, aplicarViajes]);
+  }, [socket, orgId, verViajes, aplicarViajes, refreshProfile, router]);
 
-  const claveActivos = activeViajes.map((v) => v.id_viaje).join(",");
+  const visible = (s: Seccion) => {
+    const req = PERMISO_DE[s];
+    return !req || req.some((p) => puede(p));
+  };
 
-  async function handleLogout() {
-    await logout();
-    router.push("/login");
-  }
+  const items: ItemCapsula<Seccion>[] = (
+    [
+      { id: "analytics", label: "Analytics", href: "/panel" },
+      {
+        id: "viajes",
+        label: "Viajes",
+        href: "/viajes",
+        extra: totalViajes > 0 ? <span className="fl-capsula__badge">{totalViajes}</span> : undefined,
+        ariaLabel: totalViajes > 0 ? `Viajes (${totalViajes})` : undefined,
+      },
+      {
+        id: "en-curso",
+        label: "En curso",
+        href: activos.length === 1 ? `/viaje-activo?id=${activos[0].id_viaje}` : "/viaje-activo",
+        extra: activos.length > 0 ? <span className="fl-capsula__punto" aria-hidden="true" /> : undefined,
+        ariaLabel: activos.length > 0 ? `En curso (${activos.length})` : undefined,
+      },
+      { id: "series", label: "Series", href: "/series" },
+      { id: "lugares", label: "Lugares", href: "/lugares" },
+      { id: "facturacion", label: "Facturación", href: "/facturacion" },
+      { id: "choferes", label: "Choferes", href: "/choferes" },
+      { id: "equipo", label: "Equipo", href: "/equipo" },
+    ] satisfies ItemCapsula<Seccion>[]
+  ).filter((it) => visible(it.id));
+
+  const iniciales = `${nombre[0] ?? ""}${apellido[0] ?? ""}`.toUpperCase();
+  const activo = seccionDeRuta(pathname);
 
   return (
-    <AppShell>
-      <aside className="sidebar">
-        {/* Brand */}
-        <div className="brand-header">
-          <Isotipo />
-          <span className="brand-name">Fleter<em>.</em></span>
-        </div>
-
-        {/* CTA */}
-        <Link href="/pedir-viaje" className="sidebar__new">
-          <span className="sidebar__new-plus">+</span>
-          <span className="sidebar__new-label">Pedir un viaje</span>
-        </Link>
-
-        {/* Nav */}
-        <nav className="sidebar__nav">
-          {[
-            { href: "/panel",       label: "Analytics",    Icon: BarChart2,     suffix: undefined as string | undefined, disabled: false },
-            { href: "/viajes",      label: "Viajes",       Icon: ClipboardList, suffix: undefined as string | undefined, disabled: false },
-            {
-              href: activeViajes.length === 1
-                ? `/viaje-activo?id=${activeViajes[0].id_viaje}`
-                : "/viaje-activo",
-              label: "En curso",
-              Icon: Truck,
-              suffix: activeViajes.length === 0 ? "Ninguno" as string | undefined : undefined,
-              disabled: activeViajes.length === 0,
-            },
-            { href: "/series",      label: "Series",       Icon: Repeat,        suffix: undefined as string | undefined, disabled: false },
-            { href: "/lugares",     label: "Lugares",      Icon: MapPin,        suffix: undefined as string | undefined, disabled: false },
-            { href: "/facturacion", label: "Facturación",  Icon: FileText,      suffix: undefined as string | undefined, disabled: false },
-            { href: "/choferes",    label: "Choferes",     Icon: IdCard,        suffix: undefined as string | undefined, disabled: false },
-            { href: "/equipo",      label: "Equipo",       Icon: Users,         suffix: undefined as string | undefined, disabled: false },
-          ].map(({ href, label, Icon, suffix, disabled }) => {
-            const isActive =
-              pathname === href ||
-              (label === "En curso" && pathname === "/viaje-activo") ||
-              (href === "/series" && pathname.startsWith("/series/"));
-            const showBadge = href === "/viajes" && totalViajes > 0;
-            if (disabled) {
-              return (
-                <span key={label} className="nav-item nav-item--disabled">
-                  <Icon size={16} className="nav-item__icon" />
-                  <span className="nav-item__label">{label}</span>
-                  <span className="nav-item__suffix">{suffix}</span>
-                </span>
-              );
-            }
-            return (
-              <Link key={label} href={href} className={`nav-item${isActive ? " is-active" : ""}`}>
-                <Icon size={16} className="nav-item__icon" />
-                <span className="nav-item__label">{label}</span>
-                {showBadge && <span className="nav-item__badge">{totalViajes}</span>}
-                {label === "En curso" && activeViajes.length > 0 && (
-                  <span className="nav-item__live-dot" />
-                )}
-                {suffix && !showBadge && <span className="nav-item__suffix">{suffix}</span>}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Viajes recientes */}
-        {recentViajes.length > 0 && (
-          <div className="sidebar__recent">
-            <p className="sidebar__recent-title">Viajes recientes</p>
-            {recentViajes.map((v) => {
-              const destino =
-                v.paradas.length > 0
-                  ? v.paradas.reduce((max, p) => (p.orden > max.orden ? p : max), v.paradas[0])?.direccion
-                  : "—";
-              const precio = v.precio_real ?? v.precio_estimado;
-              const fecha = fmtDate(v.fecha_programada);
-              return (
-                <Link key={v.id_viaje} href={`/viajes/${v.id_viaje}`} className="sidebar__recent-item">
-                  <span className="sidebar__recent-dest">{destino}</span>
-                  <span className="sidebar__recent-meta">
-                    {fecha} · {precio != null ? formatARS(precio) : "—"}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-
-        {/* User card */}
-        <div ref={menuRef} className="sidebar__profile-section">
-          {menuOpen && (
-            <div className="sidebar__user-menu">
-              <Link
-                href="/perfil"
-                className="sidebar__user-menu-item"
-                onClick={() => setMenuOpen(false)}
-              >
-                <User size={14} />
-                Mi perfil
-              </Link>
-              <div className="sidebar__user-menu-sep" />
-              <TemaToggle />
-              <div className="sidebar__user-menu-sep" />
-              <button
-                type="button"
-                className="sidebar__user-menu-item sidebar__user-menu-item--danger"
-                onClick={handleLogout}
-              >
-                <LogOut size={14} />
-                Cerrar sesión
-              </button>
-            </div>
-          )}
-          <button
-            type="button"
-            className="sidebar__user sidebar__user--btn"
-            onClick={() => setMenuOpen((v) => !v)}
-          >
-            <div className="sidebar__user-avatar">
-              {`${nombre[0]}${apellido[0]}`}
-            </div>
-            <div className="sidebar__user-info">
-              <p className="sidebar__user-name">{nombre} {apellido}</p>
-              {/*
-                El nombre de la empresa sale del perfil de Firebase (cliente),
-                no de la sesión del server: `GET /api/auth/me` no lo devuelve.
-                El server renderiza vacío y el cliente lo completa, así que la
-                diferencia en la hidratación es esperada — sin esto React tira
-                un error de hidratación y regenera todo el árbol.
-              */}
-              <p className="sidebar__user-empresa" suppressHydrationWarning>{empresa}</p>
-            </div>
-          </button>
-        </div>
-      </aside>
-
-      <div className="main">
-        <header className="topbar">
-          {/* Client-only, igual que en el sidebar: ver comentario de arriba. */}
-          <p className="topbar__company" suppressHydrationWarning>{empresa}</p>
-        </header>
-        {avisos.length > 0 && (
-          <div className="shell-avisos">
-            {avisos.map((a) => (
-              <Aviso key={a.id} tipo="warn" onCerrar={() => setAvisos((p) => p.filter((x) => x.id !== a.id))}>
-                <Link href={`/viajes/${a.id_viaje}`}>{a.texto}</Link>
-              </Aviso>
-            ))}
-          </div>
-        )}
-        {activeViajes.length > 0 && bannerOculto !== claveActivos && (
-          <div className="active-trip-banner__wrap">
-          <Link
-            href={
-              activeViajes.length === 1
-                ? `/viaje-activo?id=${activeViajes[0].id_viaje}`
-                : "/viaje-activo"
-            }
-            className="active-trip-banner"
-          >
-            <span className="active-trip-banner__dot" />
-            <span className="active-trip-banner__text">
-              {activeViajes.length === 1 ? (
-                <>
-                  <strong>Viaje en curso</strong>
-                  {" · "}
-                  {ACTIVE_ESTADO_LABELS[activeViajes[0].estado] ?? activeViajes[0].estado.replace(/_/g, " ")}
-                  {activeViajes[0].paradas.length > 0 && (
-                    <> · Destino: {activeViajes[0].paradas.reduce((m, p) => p.orden > m.orden ? p : m, activeViajes[0].paradas[0]).direccion}</>
-                  )}
-                </>
-              ) : (
-                <><strong>{activeViajes.length} viajes en curso</strong> · Hacé click para verlos</>
-              )}
+    <div className="fl fl-app">
+      <header className="fl-enc">
+        <div className="fl-enc__fila">
+          <Link href="/panel" className="fl-enc__marca" aria-label="Fleter, inicio">
+            <Isotipo className="fl-enc__iso" />
+            <span className="fl-enc__nombre">
+              Fleter<em>.</em>
             </span>
-            <span className="active-trip-banner__cta">Ver seguimiento →</span>
           </Link>
-          <button
-            type="button"
-            className="active-trip-banner__cerrar"
-            aria-label="Ocultar aviso de viaje en curso"
-            onClick={() => setBannerOculto(claveActivos)}
-          >
-            <X size={14} />
-          </button>
+          <div className="fl-enc__centro">
+            <Capsula rol="navigation" etiqueta="Principal" items={items} activo={activo} ancho={108} className="fl-enc__menu" />
           </div>
-        )}
-        <main className="content">
-          <SesionServidorProvider user={user}>{children}</SesionServidorProvider>
-        </main>
-      </div>
-    </AppShell>
+          {puede("GESTIONAR_VIAJES") && (
+            <Link href="/pedir-viaje" className="fl-btn fl-btn--principal fl-enc__asignar">
+              + Asignar viaje
+            </Link>
+          )}
+          <Link
+            href="/perfil"
+            className={`fl-enc__avatar${pathname === "/perfil" ? " is-activo" : ""}`}
+            aria-label={`Tu perfil: ${nombre} ${apellido}`}
+            title="Tu perfil"
+          >
+            {iniciales}
+          </Link>
+        </div>
+      </header>
+
+      {(suspendida || avisos.length > 0) && (
+        <div className="fl-enc__avisos">
+          {suspendida && (
+            <Aviso tipo="error" titulo="Tu PyME está suspendida">
+              {suscripcion?.motivo_suspension === "VENCIMIENTO"
+                ? "Venció la prueba o la suscripción. "
+                : suscripcion?.motivo_suspension === "CUENTA_ELIMINADA"
+                  ? "La cuenta de su dueño se borró. "
+                  : ""}
+              Podés ver todo, pero no asignar ni editar viajes, crear series ni guardar lugares. Escribinos para
+              reactivarla.
+            </Aviso>
+          )}
+          {avisos.map((a) => (
+            <Aviso key={a.id} tipo="warn" onCerrar={() => setAvisos((p) => p.filter((x) => x.id !== a.id))}>
+              <Link href={`/viajes/${a.id_viaje}`}>{a.texto}</Link>
+            </Aviso>
+          ))}
+        </div>
+      )}
+
+      <main className="content fl-app__main">
+        <SesionServidorProvider user={user}>{children}</SesionServidorProvider>
+      </main>
+    </div>
   );
 }

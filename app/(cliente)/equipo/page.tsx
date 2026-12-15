@@ -89,7 +89,7 @@ export default function EquipoPage() {
     if (!org) return;
     setDraft({
       nombre: org.nombre,
-      cuit: org.cuit,
+      cuit: org.cuit ?? "",
       razon_social: org.razon_social ?? "",
       direccion: org.direccion ?? "",
       factura_a: org.factura_a_por_defecto ? 1 : 0,
@@ -227,7 +227,7 @@ export default function EquipoPage() {
             ) : (
               <div className="perfil-grid">
                 <Dato label="Nombre" value={org.nombre} />
-                <Dato label="CUIT" value={formatCuit(org.cuit)} />
+                <Dato label="CUIT" value={formatCuit(org.cuit ?? "")} />
                 <Dato label="Razón social" value={org.razon_social} />
                 <Dato label="Dirección" value={org.direccion} />
                 <Dato label="Factura por defecto" value={org.factura_a_por_defecto ? "Con factura A" : "Sin factura A"} />
@@ -301,15 +301,6 @@ export default function EquipoPage() {
                 <span className="cluster cluster--end">
                   {esResponsable && (
                     <>
-                      <button
-                        type="button"
-                        className="btn btn--sm"
-                        onClick={() =>
-                          accion(() => apiPyme.cambiarRol(id!, m.id_usuario, m.rol === "RESPONSABLE" ? "MIEMBRO" : "RESPONSABLE"))
-                        }
-                      >
-                        {m.rol === "RESPONSABLE" ? "Degradar" : "Promover"}
-                      </button>
                       <button
                         type="button"
                         className="btn btn--sm btn--danger"
