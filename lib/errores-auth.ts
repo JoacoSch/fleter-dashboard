@@ -27,6 +27,14 @@ const MENSAJES: Record<string, string> = {
     "Ya tenés una cuenta con este mail con otro método de ingreso: entrá con email y contraseña.",
   "auth/unauthorized-domain": "Este dominio no está habilitado para entrar con Google.",
   "auth/operation-not-allowed": "Este método de ingreso no está habilitado.",
+  // Safari en iPhone (sobre todo en navegación privada) bloquea el almacenamiento
+  // entre sitios que usa la ventana de Google cuando authDomain no es fleter.com.ar.
+  "auth/missing-initial-state":
+    "Tu navegador no dejó terminar el ingreso con Google. Probá fuera de la navegación privada o entrá con email y contraseña.",
+  "auth/web-storage-unsupported":
+    "Tu navegador tiene bloqueado el almacenamiento. Probá fuera de la navegación privada o entrá con email y contraseña.",
+  "auth/operation-not-supported-in-this-environment":
+    "Tu navegador no permite entrar con Google acá. Entrá con email y contraseña.",
 };
 
 /** La persona cerró o canceló el popup de Google: no es un error que mostrar. */
@@ -41,7 +49,8 @@ export function mensajeErrorAuth(err: unknown, porDefecto: string): string {
   const code = codigoFirebase(err);
   if (code) {
     if (SILENCIOSOS.has(code)) return "";
-    return MENSAJES[code] ?? porDefecto;
+    // Código sin traducir: se muestra para poder diagnosticarlo.
+    return MENSAJES[code] ?? `${porDefecto} (${code})`;
   }
   return err instanceof Error && err.message ? err.message : porDefecto;
 }

@@ -20,8 +20,8 @@ describe("errores-auth", () => {
     expect(mensajeErrorAuth(fb("auth/popup-closed-by-user"), "x")).toBe("");
   });
 
-  it("código desconocido cae al texto por defecto, no al inglés de Firebase", () => {
-    expect(mensajeErrorAuth(fb("auth/algo-nuevo"), "Error al registrarse")).toBe("Error al registrarse");
+  it("código desconocido cae al texto por defecto con el código, no al inglés de Firebase", () => {
+    expect(mensajeErrorAuth(fb("auth/algo-nuevo"), "Error al registrarse")).toBe("Error al registrarse (auth/algo-nuevo)");
   });
 
   it("los errores del backend pasan con su mensaje", () => {
