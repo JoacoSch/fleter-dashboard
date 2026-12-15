@@ -2,21 +2,19 @@ import { test, expect } from "@playwright/test";
 
 // Estos flujos corren en modo MOCK: el login no valida credenciales reales
 // (ver hooks/useAuth.tsx) y el dashboard carga métricas desde la rama MOCK
-// de /api/analytics/cliente/resumen.
+// de lib/mocks-pyme.ts (GET /analytics).
 
 test("login → dashboard: ingresar lleva al dashboard con métricas", async ({ page }) => {
   await page.goto("/login");
 
   // En MOCK cualquier valor sirve; el formulario igual exige email/password.
-  await page.locator("#email").fill("joaco@fleter.com");
-  await page.locator("#password").fill("cualquier-cosa");
+  await page.getByLabel("Email").fill("joaco@fleter.com");
+  await page.getByLabel("Contraseña").fill("cualquier-cosa");
   await page.getByRole("button", { name: "Ingresar" }).click();
 
   // Redirect al dashboard del cliente (movido de `/` a `/panel` el 15-09).
   await expect(page).toHaveURL("/panel");
-
-  // Header del dashboard (h2, no el link del sidebar).
-  await expect(page.getByRole("heading", { name: "Analytics" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Resumen · / })).toBeVisible();
 
   // Al menos una métrica cargada (KPI del período).
   await expect(page.getByText("Total gastado")).toBeVisible();
@@ -24,18 +22,32 @@ test("login → dashboard: ingresar lleva al dashboard con métricas", async ({ 
 
 test("registro de PyME con mail: entra directo a la app, sin pasar por el login", async ({ page }) => {
   await page.goto("/registro");
-  await page.getByRole("button", { name: /Soy una PyME/ }).click();
+  await expect(page.getByRole("tab", { name: "Crear cuenta" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("radio", { name: "Tengo una PyME" })).toHaveAttribute("aria-checked", "true");
 
-  await expect(page.getByRole("button", { name: "Continuar con Google" })).toBeVisible();
-  await page.locator("#nombre").fill("Juan");
-  await page.locator("#apellido").fill("García");
-  await page.locator("#dni").fill("30123456");
-  await page.locator("#email").fill("juan@empresa.com");
-  await page.locator("#password").fill("contrasena-segura");
-  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(page.getByRole("button", { name: "Registrarme con Google" })).toBeVisible();
+  await page.getByLabel("Nombre").fill("Juan");
+  await page.getByLabel("Apellido").fill("García");
+  await page.getByLabel("DNI").fill("30123456");
+  await page.getByLabel("Email").fill("juan@empresa.com");
+  await page.getByLabel("Contraseña").fill("contrasena-segura");
+  await page.getByRole("button", { name: "Crear cuenta de PyME" }).click();
 
   await expect(page).toHaveURL("/panel");
-  await expect(page.getByRole("heading", { name: "Analytics" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Resumen · / })).toBeVisible();
+});
+
+test("acceso: las pestañas cambian la URL sin navegar y /registro/conductor abre el perfil del chofer", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("tab", { name: "Crear cuenta" }).click();
+  await expect(page).toHaveURL(/\/registro$/);
+  await page.getByRole("radio", { name: "Soy conductor" }).click();
+  await expect(page).toHaveURL(/\/registro\?tipo=conductor$/);
+  await expect(page.getByRole("button", { name: "Crear cuenta de conductor" })).toBeVisible();
+
+  await page.goto("/registro/conductor");
+  await expect(page).toHaveURL(/\/registro\?tipo=conductor$/);
+  await expect(page.getByRole("radio", { name: "Soy conductor" })).toHaveAttribute("aria-checked", "true");
 });
 
 test("completar registro sin sesión de Firebase manda al login", async ({ page }) => {
@@ -49,7 +61,7 @@ test("ruta protegida sin sesión redirige a /login", async ({ page }) => {
   await page.goto("/panel");
 
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("heading", { name: "Iniciá sesión" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hola de nuevo" })).toBeVisible();
 });
 
 test("la landing es pública, su CTA baja al formulario y lleva al login", async ({ page }) => {

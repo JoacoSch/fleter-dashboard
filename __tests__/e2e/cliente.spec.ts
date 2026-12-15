@@ -16,14 +16,14 @@ function juntarErrores(page: Page): string[] {
 
 async function login(page: Page) {
   await page.goto("/login");
-  await page.locator("#email").fill("joaco@fleter.com");
-  await page.locator("#password").fill("cualquier-cosa");
+  await page.getByLabel("Email").fill("joaco@fleter.com");
+  await page.getByLabel("Contraseña").fill("cualquier-cosa");
   await page.getByRole("button", { name: "Ingresar" }).click();
   await expect(page).toHaveURL("/panel");
 }
 
-const PANTALLAS = [
-  { ruta: "/panel", titulo: "Analytics" },
+const PANTALLAS: { ruta: string; titulo: string | RegExp }[] = [
+  { ruta: "/panel", titulo: /^Resumen · / },
   { ruta: "/viajes", titulo: "Viajes" },
   { ruta: "/facturacion", titulo: "Facturación" },
   { ruta: "/pedir-viaje", titulo: "Pedir un viaje" },
@@ -35,7 +35,7 @@ for (const { ruta, titulo } of PANTALLAS) {
     const errores = juntarErrores(page);
     await login(page);
     await page.goto(ruta);
-    await expect(page.getByRole("heading", { name: titulo, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: titulo, exact: typeof titulo === "string" })).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(errores).toEqual([]);
   });
