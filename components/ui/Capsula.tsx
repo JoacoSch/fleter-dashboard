@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCelular } from "@/hooks/useCelular";
 
 export interface ItemCapsula<T extends string> {
   id: T;
@@ -22,6 +23,10 @@ export interface ItemCapsula<T extends string> {
  *
  * La pastilla se ubica midiendo el ítem (no por índice × ancho), así los textos de largo distinto
  * entran igual. `ancho` fija un mínimo por ítem, como en el diseño.
+ *
+ * En el celular (sin mouse) se dibuja como **selector segmentado**: fondo gris claro y la opción
+ * elegida en blanco, sin pastilla que persigue el dedo. El menú de arriba no se usa en el celu (va
+ * la barra de abajo).
  */
 export default function Capsula<T extends string>({
   items,
@@ -42,6 +47,7 @@ export default function Capsula<T extends string>({
   rol?: "navigation" | "tablist" | "radiogroup";
   className?: string;
 }) {
+  const celular = useCelular();
   const refs = useRef(new Map<T, HTMLElement>());
   const [sobre, setSobre] = useState<T | null>(null);
   const [pos, setPos] = useState<{ left: number; width: number } | null>(null);
@@ -79,6 +85,29 @@ export default function Capsula<T extends string>({
     e.preventDefault();
     onElegir?.(sig.id);
     refs.current.get(sig.id)?.focus();
+  }
+
+  if (celular && rol !== "navigation") {
+    return (
+      <div className={`cel-seg${className ? ` ${className}` : ""}`} role={rol} aria-label={etiqueta}>
+        {items.map((it) => (
+          <button
+            key={it.id}
+            type="button"
+            role={rol === "radiogroup" ? "radio" : "tab"}
+            aria-checked={rol === "radiogroup" ? it.id === activo : undefined}
+            aria-selected={rol === "tablist" ? it.id === activo : undefined}
+            aria-label={it.ariaLabel}
+            disabled={it.disabled}
+            className={`cel-seg__item${it.id === activo ? " is-activo" : ""}`}
+            onClick={() => onElegir?.(it.id)}
+          >
+            {it.label}
+            {it.extra}
+          </button>
+        ))}
+      </div>
+    );
   }
 
   const Contenedor = rol === "navigation" ? "nav" : "div";

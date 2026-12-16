@@ -15,6 +15,8 @@ import Isotipo from "@/components/Isotipo";
 import Aviso from "@/components/Aviso";
 import Capsula, { type ItemCapsula } from "@/components/ui/Capsula";
 import { SesionServidorProvider } from "@/hooks/useSesionServidor";
+import { useCelular } from "@/hooks/useCelular";
+import { BarraAbajo, BarraArriba, type LugarBarraAbajo } from "@/components/celular/Barras";
 
 interface ViajeResumen {
   id_viaje: number;
@@ -34,6 +36,34 @@ export function seccionDeRuta(pathname: string): Seccion | null {
   if (pathname.startsWith("/choferes")) return "choferes";
   if (pathname.startsWith("/equipo")) return "equipo";
   return null;
+}
+
+/**
+ * Celular: las pantallas nuevas dibujan su propia barra de arriba; las que no cambian (Viajes, un
+ * viaje, En curso, Series, Facturación) usan esta, con el título de la ruta.
+ */
+function barraDeRuta(pathname: string): { titulo: string; volver?: string } | null {
+  if (pathname === "/viajes") return { titulo: "Viajes" };
+  const viaje = /^\/viajes\/(\d+)$/.exec(pathname);
+  if (viaje) return { titulo: `VJ-${viaje[1]}`, volver: "/viajes" };
+  if (pathname === "/viaje-activo") return { titulo: "En curso" };
+  if (pathname === "/series") return { titulo: "Series", volver: "/mas" };
+  if (/^\/series\/\d+/.test(pathname)) return { titulo: "Serie", volver: "/series" };
+  if (pathname.startsWith("/facturacion")) return { titulo: "Facturación", volver: "/mas" };
+  return null;
+}
+
+/** Celular: pantallas a pantalla completa (mapa arriba y hoja abajo), sin barra de abajo. */
+function esPantallaCompleta(pathname: string): boolean {
+  return pathname === "/pedir-viaje" || pathname === "/series/nueva" || /^\/viajes\/\d+\/editar$/.test(pathname);
+}
+
+function lugarBarraAbajo(pathname: string): LugarBarraAbajo {
+  if (pathname === "/panel") return "inicio";
+  if (pathname === "/viajes" || /^\/viajes\/\d+/.test(pathname)) return "viajes";
+  if (pathname === "/viaje-activo") return "en-curso";
+  if (pathname === "/pedir-viaje") return null;
+  return "mas";
 }
 
 /** Quién ve cada ítem del menú (pedido del 12-2026). Equipo, siempre. */
@@ -184,9 +214,12 @@ export default function ClienteShell({
 
   const iniciales = `${nombre[0] ?? ""}${apellido[0] ?? ""}`.toUpperCase();
   const activo = seccionDeRuta(pathname);
+  const celular = useCelular();
+  const barraVieja = celular ? barraDeRuta(pathname) : null;
+  const hrefEnCurso = activos.length === 1 ? `/viaje-activo?id=${activos[0].id_viaje}` : "/viaje-activo";
 
   return (
-    <div className="fl fl-app">
+    <div className={`fl fl-app${celular ? " is-celular" : ""}`}>
       <header className="fl-enc">
         <div className="fl-enc__fila">
           <Link href="/panel" className="fl-enc__marca" aria-label="Fleter, inicio">
@@ -235,9 +268,23 @@ export default function ClienteShell({
         </div>
       )}
 
-      <main className="content fl-app__main">
+      {barraVieja && <BarraArriba titulo={barraVieja.titulo} volver={barraVieja.volver} />}
+
+      <main className={`content fl-app__main${barraVieja ? " cel-viejo" : ""}`}>
         <SesionServidorProvider user={user}>{children}</SesionServidorProvider>
       </main>
+
+      {celular && !esPantallaCompleta(pathname) && (
+        <BarraAbajo
+          activo={lugarBarraAbajo(pathname)}
+          totalViajes={verViajes ? totalViajes : 0}
+          hrefEnCurso={hrefEnCurso}
+          hayEnCurso={activos.length > 0}
+          puedeAsignar={puede("GESTIONAR_VIAJES") && !suspendida}
+          verAnalytics={puede("ANALYTICS")}
+          verViajes={verViajes}
+        />
+      )}
     </div>
   );
 }

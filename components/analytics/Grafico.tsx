@@ -221,7 +221,7 @@ export default function Grafico({ vista, evolucion, anterior, agrupar, rango, ej
           {ejeX}
         </text>
         {evolucion.map((_, i) => (
-          <rect key={i} x={xc(i) - slot / 2} y={T} width={slot} height={B - T + 30} fill="transparent" onMouseEnter={() => setHover(i)} />
+          <rect key={i} x={xc(i) - slot / 2} y={T} width={slot} height={B - T + 30} fill="transparent" onMouseEnter={() => setHover(i)} onClick={() => setHover(i)} />
         ))}
       </svg>
       {tip && (

@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MapPin } from "lucide-react";
+import { MapPin, Plus } from "lucide-react";
 import AddressInput from "@/components/AddressInput";
 import Aviso from "@/components/Aviso";
 import MapaRuta, { type ParadaMapa } from "@/components/MapaRuta";
 import Info from "@/components/ui/Info";
 import Recibo from "@/components/ui/Recibo";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
+import { useCelular } from "@/hooks/useCelular";
+import { BarraArriba, PaginaCelular, PieFijo } from "@/components/celular/Barras";
+import { Dato, Fila, Grupo, IconoFila } from "@/components/celular/Lista";
+import { Chip, Chips } from "@/components/celular/Segmentado";
+import ConfirmarEnLinea from "@/components/ui/ConfirmarEnLinea";
 import { apiPyme } from "@/lib/api-pyme";
 import type { Lugar } from "@/lib/types-pyme";
 
@@ -34,6 +39,11 @@ export default function LugaresPage() {
   const [borrando, setBorrando] = useState<number | null>(null);
   const [confirmarBorrar, setConfirmarBorrar] = useState<number | null>(null);
 
+  // Celu: "Agregar un lugar" en dos pasos (buscar, nombre) y el detalle de un lugar.
+  const celular = useCelular();
+  const [agregar, setAgregar] = useState<"no" | "buscar" | "nombre">("no");
+  const [detalle, setDetalle] = useState<number | null>(null);
+
   useEffect(() => {
     if (id == null || !ve) return;
     apiPyme
@@ -50,6 +60,7 @@ export default function LugaresPage() {
       const l = await apiPyme.crearLugar(id, { nombre: nombre.trim(), direccion: punto.direccion, lat: punto.lat, lng: punto.lng });
       setLugares((ls) => [l, ...(ls ?? [])]);
       setRecien(l.id_lugar);
+      setAgregar("no");
       setPunto(null);
       setNombre("");
       setTexto("");
@@ -68,6 +79,7 @@ export default function LugaresPage() {
       await apiPyme.borrarLugar(id, l.id_lugar);
       setLugares((ls) => (ls ?? []).filter((x) => x.id_lugar !== l.id_lugar));
       setConfirmarBorrar(null);
+      setDetalle(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo borrar el lugar");
     } finally {
@@ -84,6 +96,168 @@ export default function LugaresPage() {
             <p className="fl-sub">No tenés permiso para ver los lugares. Pedíselo al dueño de la PyME desde Equipo.</p>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (celular) {
+    const lugar = lugares?.find((l) => l.id_lugar === detalle) ?? null;
+    const nuevo = lugares?.find((l) => l.id_lugar === recien) ?? null;
+    const [calle, ...resto] = (punto?.direccion ?? "").split(",");
+    return (
+      <div className="fl fl-pantalla cel-pantalla">
+        <BarraArriba titulo="Lugares guardados" volver="/mas" />
+        <div className="cel-cuerpo">
+          {nuevo && <p className="cel-ok">Guardaste «{nuevo.nombre}»</p>}
+          {suspendida && <Aviso tipo="warn">Tu PyME está suspendida: no podés guardar ni borrar lugares hasta regularizar el plan.</Aviso>}
+          {error && <Aviso>{error}</Aviso>}
+          {edita && (
+            <Grupo>
+              <Fila
+                tono="naranja"
+                icono={
+                  <IconoFila tono="lleno">
+                    <Plus size={20} strokeWidth={2.6} />
+                  </IconoFila>
+                }
+                titulo="Agregar un lugar"
+                onClick={() => {
+                  setPunto(null);
+                  setTexto("");
+                  setNombre("");
+                  setErrorForm(null);
+                  setAgregar("buscar");
+                }}
+              />
+            </Grupo>
+          )}
+          {lugares === null && !error ? (
+            [0, 1, 2].map((i) => <span key={i} className="fl-esq" style={{ height: 64, borderRadius: 16 }} />)
+          ) : lugares && lugares.length === 0 ? (
+            <p className="cel-nota">Todavía no guardaste lugares. Al asignar un viaje, el origen, el destino y las paradas se eligen de esta lista.</p>
+          ) : (
+            <Grupo titulo={`Tus lugares (${lugares?.length ?? 0})`} pie="Al asignar un viaje, el origen, el destino y las paradas se eligen de esta lista.">
+              {lugares?.map((l) => (
+                <Fila
+                  key={l.id_lugar}
+                  onClick={() => setDetalle(l.id_lugar)}
+                  icono={
+                    <IconoFila>
+                      <MapPin size={18} />
+                    </IconoFila>
+                  }
+                  titulo={l.nombre}
+                  sub={<span className="cel-fila__sub--corta">{l.direccion}</span>}
+                  valor={l.id_lugar === recien ? "Nuevo" : undefined}
+                />
+              ))}
+            </Grupo>
+          )}
+        </div>
+
+        {lugar && (
+          <PaginaCelular>
+            <BarraArriba titulo={lugar.nombre} onVolver={() => setDetalle(null)} />
+            <div className="cel-pagina__scroll">
+              <div className="cel-cuerpo">
+                <div className="cel-mapita">
+                  <MapaRuta
+                    paradas={[{ orden: 1, direccion: lugar.direccion, latitud: lugar.lat, longitud: lugar.lng, etiqueta: lugar.nombre }]}
+                    textoVacio=""
+                  />
+                </div>
+                <Grupo>
+                  <Dato etiqueta="Nombre" derecha={<Info>Es para tu equipo: el chofer sólo ve la dirección.</Info>}>
+                    {lugar.nombre}
+                  </Dato>
+                  <Dato etiqueta="Dirección">{lugar.direccion}</Dato>
+                </Grupo>
+                {edita && (
+                  <button type="button" className="cel-peligro" onClick={() => setConfirmarBorrar(lugar.id_lugar)}>
+                    <strong>Borrar este lugar</strong>
+                    <span>Los viajes que ya lo usan no cambian</span>
+                  </button>
+                )}
+              </div>
+            </div>
+            {confirmarBorrar === lugar.id_lugar && (
+              <ConfirmarEnLinea
+                titulo={`¿Borrar «${lugar.nombre}»?`}
+                confirmar="Borrar"
+                ocupado={borrando === lugar.id_lugar}
+                onConfirmar={() => borrar(lugar)}
+                onCancelar={() => setConfirmarBorrar(null)}
+              >
+                <p>Deja de aparecer al asignar un viaje. Los viajes que ya lo usan no cambian.</p>
+              </ConfirmarEnLinea>
+            )}
+          </PaginaCelular>
+        )}
+
+        {agregar === "buscar" && (
+          <PaginaCelular>
+            <BarraArriba titulo="Agregar un lugar" onVolver={() => setAgregar("no")} />
+            <div className="cel-pagina__scroll">
+              <div className="cel-cuerpo">
+                <div className="cel-buscar-lugar">
+                  <AddressInput
+                    placeholder="Buscá una dirección"
+                    value={texto}
+                    onChange={(t) => {
+                      setTexto(t);
+                      setPunto(null);
+                    }}
+                    onSelect={(p) => {
+                      setTexto(p.address);
+                      setPunto({ direccion: p.address, lat: p.lat, lng: p.lng });
+                      setAgregar("nombre");
+                    }}
+                    onClear={() => setPunto(null)}
+                  />
+                </div>
+                <p className="cel-nota">Escribí la calle y la altura, y elegí una de las sugerencias.</p>
+              </div>
+            </div>
+          </PaginaCelular>
+        )}
+
+        {agregar === "nombre" && punto && (
+          <PaginaCelular>
+            <BarraArriba titulo="Ponele un nombre" onVolver={() => setAgregar("buscar")} />
+            <div className="cel-pagina__scroll">
+              <div className="cel-cuerpo cel-cuerpo--apretado">
+                <div className="cel-mapita">
+                  <MapaRuta
+                    paradas={[{ orden: 1, direccion: punto.direccion, latitud: punto.lat, longitud: punto.lng, etiqueta: nombre.trim() || "Lugar nuevo" }]}
+                    textoVacio=""
+                  />
+                </div>
+                <div className="cel-lugar-dir">
+                  <strong>{calle}</strong>
+                  {resto.length > 0 && <span>{resto.join(",").trim()}</span>}
+                </div>
+                <label className="cel-campo">
+                  <span>Nombre del lugar</span>
+                  <input maxLength={80} placeholder="Ej.: Depósito Norte" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+                </label>
+                <Chips>
+                  {["Depósito", "Sucursal", "Cliente", "Taller", "Oficina"].map((n) => (
+                    <Chip key={n} activo={nombre === n} onClick={() => setNombre(n)}>
+                      {n}
+                    </Chip>
+                  ))}
+                </Chips>
+                <p className="cel-nota">El nombre es solo para tu PyME. El chofer ve únicamente la dirección.</p>
+                {errorForm && <p className="fl-error">{errorForm}</p>}
+              </div>
+            </div>
+            <PieFijo>
+              <button type="button" className="fl-btn fl-btn--principal" disabled={!nombre.trim() || guardando} onClick={guardar}>
+                {guardando ? "Guardando…" : "Guardar lugar"}
+              </button>
+            </PieFijo>
+          </PaginaCelular>
+        )}
       </div>
     );
   }

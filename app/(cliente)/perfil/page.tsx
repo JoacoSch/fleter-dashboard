@@ -9,6 +9,11 @@ import { CLAVE_TEMA } from "@/components/TemaToggle";
 import { iniciales } from "@/components/asignar/Pasos";
 import { useAuth } from "@/hooks/useAuth";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
+import { useCelular } from "@/hooks/useCelular";
+import { BarraArriba, PaginaCelular, PieFijo } from "@/components/celular/Barras";
+import { Avatar, Dato, Fila as FilaCel, Grupo } from "@/components/celular/Lista";
+import Segmentado from "@/components/celular/Segmentado";
+import Hoja from "@/components/celular/Hoja";
 import { apiPyme } from "@/lib/api-pyme";
 import { codigoError } from "@/lib/api";
 import { formatCuit } from "@/lib/pyme";
@@ -42,6 +47,17 @@ export default function PerfilPage() {
   const { user, profile, actualizarPerfil, borrarCuenta, logout } = useAuth();
   const { id, esDueno, puede, suscripcion } = useOrganizacion();
   const oscuro = useTemaOscuro();
+  const celular = useCelular();
+  /** Celu: tema elegido (Automático = sin preferencia guardada, sigue al sistema). */
+  const [tema, setTema] = useState<"claro" | "oscuro" | "auto">(() => {
+    if (typeof window === "undefined") return "auto";
+    try {
+      const t = localStorage.getItem(CLAVE_TEMA);
+      return t === "dark" ? "oscuro" : t === "light" ? "claro" : "auto";
+    } catch {
+      return "auto";
+    }
+  });
   /** El perfil MOCK sólo existe en el cliente: sin esto, el HTML del servidor no coincide. */
   const montado = useSyncExternalStore(() => () => {}, () => true, () => false);
 
@@ -120,6 +136,218 @@ export default function PerfilPage() {
   }
 
   const nombrePyme = org?.nombre ?? profile.organizacion?.nombre ?? "tu PyME";
+
+  function elegirTema(t: "claro" | "oscuro" | "auto") {
+    setTema(t);
+    const sistema = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t === "oscuro" ? "dark" : t === "claro" ? "light" : sistema;
+    try {
+      if (t === "auto") localStorage.removeItem(CLAVE_TEMA);
+      else localStorage.setItem(CLAVE_TEMA, t === "oscuro" ? "dark" : "light");
+    } catch {
+      // Sin storage, el tema vale sólo para esta pestaña.
+    }
+  }
+
+  if (celular) {
+    const nombre = `${profile.nombre} ${profile.apellido}`;
+    const textoPlan =
+      plan &&
+      `${ESTADO_PLAN[plan.estado] ? ESTADO_PLAN[plan.estado][0].toUpperCase() + ESTADO_PLAN[plan.estado].slice(1) : plan.estado}${
+        plan.dias_restantes != null && plan.puede_operar ? ` · vence en ${plan.dias_restantes} ${plan.dias_restantes === 1 ? "día" : "días"}` : ""
+      }`;
+    return (
+      <div className="fl fl-pantalla cel-pantalla">
+        <BarraArriba titulo="Perfil" volver="back" />
+        <div className="cel-cuerpo">
+          <div className="cel-ficha">
+            <Avatar nombre={nombre} tono="lleno" grande />
+            <h2 className="fl-titulo cel-ficha__nombre">{nombre}</h2>
+            <span className="cel-ficha__sub">
+              {esDueno ? "Dueño" : "Miembro"} de {nombrePyme}
+            </span>
+          </div>
+
+          <Grupo titulo="Tus datos">
+            <Dato etiqueta="Nombre">{nombre}</Dato>
+            <Dato etiqueta="DNI">{profile.dni ? dni(profile.dni) : "—"}</Dato>
+            <Dato etiqueta="Teléfono">{profile.telefono || "—"}</Dato>
+            <FilaCel
+              tono="naranja"
+              titulo="Editar tus datos"
+              onClick={() => {
+                setDraft({ nombre: profile.nombre, apellido: profile.apellido, telefono: profile.telefono ?? "" });
+                setErrorDatos(null);
+                setEditando(true);
+              }}
+            />
+          </Grupo>
+
+          <Grupo titulo="Tu empresa" pie={org && !conFiscales && !puede("GESTIONAR_VIAJES") ? "Los datos fiscales los ven el dueño y quienes gestionan viajes." : undefined}>
+            <Dato etiqueta="Nombre" derecha={esDueno ? <span className="cel-insignia cel-insignia--naranja">Sos el dueño</span> : undefined}>
+              {nombrePyme}
+            </Dato>
+            {conFiscales && <Dato etiqueta="CUIT">{org?.cuit ? formatCuit(org.cuit) : "—"}</Dato>}
+            {textoPlan && <Dato etiqueta="Plan">{textoPlan}</Dato>}
+            <FilaCel tono="naranja" titulo="Ir a Equipo" href="/equipo" />
+          </Grupo>
+
+          <Grupo titulo="Cuenta">
+            <Dato etiqueta="Email">{profile.email}</Dato>
+            {proveedores.length > 0 && (
+              <Dato etiqueta="Entrás con" derecha={<Info>Para cambiar la contraseña, usá «¿Olvidaste tu contraseña?» al iniciar sesión.</Info>}>
+                {proveedores.join(" · ")}
+              </Dato>
+            )}
+            {profile.fecha_registro && <Dato etiqueta="Miembro desde">{fechaLarga(profile.fecha_registro)}</Dato>}
+            <div className="cel-dato cel-dato--columna">
+              <span className="cel-dato__etiqueta">Tema</span>
+              <Segmentado
+                etiqueta="Tema"
+                activo={tema}
+                onElegir={(t) => elegirTema(t as "claro" | "oscuro" | "auto")}
+                items={[
+                  { id: "claro", label: "Claro" },
+                  { id: "oscuro", label: "Oscuro" },
+                  { id: "auto", label: "Automático" },
+                ]}
+              />
+            </div>
+          </Grupo>
+
+          {errorBorrar && (
+            <div className="pe-error">
+              <p className="fl-error">{errorBorrar.texto}</p>
+              {errorBorrar.equipo && (
+                <Link href="/equipo" className="pe-link">
+                  Ir a Equipo
+                </Link>
+              )}
+            </div>
+          )}
+
+          <Grupo>
+            <FilaCel titulo="Cerrar sesión" flecha={false} onClick={() => setSaliendo(true)} />
+            <FilaCel
+              titulo="Borrar la cuenta"
+              tono="peligro"
+              flecha={false}
+              onClick={() => {
+                setErrorBorrar(null);
+                setBorrar(esDueno && (otrosMiembros ?? 0) > 0 ? "bloqueado" : "confirmar");
+              }}
+            />
+          </Grupo>
+          <p className="cel-lema">Fleter · fletes de tu PyME</p>
+        </div>
+
+        {editando && (
+          <PaginaCelular>
+            <BarraArriba titulo="Editar tus datos" onVolver={() => setEditando(false)} />
+            <div className="cel-pagina__scroll">
+              <div className="cel-cuerpo">
+                <div className="cel-campos">
+                  {(
+                    [
+                      ["nombre", "Nombre", "text"],
+                      ["apellido", "Apellido", "text"],
+                      ["telefono", "Teléfono", "tel"],
+                    ] as const
+                  ).map(([k, l, modo]) => (
+                    <label key={k} className="cel-campo">
+                      <span>{l}</span>
+                      <input
+                        inputMode={modo === "tel" ? "tel" : undefined}
+                        maxLength={k === "telefono" ? 20 : 60}
+                        value={draft[k]}
+                        onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+                      />
+                    </label>
+                  ))}
+                  <div className="cel-campo">
+                    <span>DNI</span>
+                    <input value={profile.dni ? dni(profile.dni) : "—"} disabled readOnly />
+                  </div>
+                  <p className="cel-nota">El DNI no se puede cambiar. Si está mal, escribinos.</p>
+                  {errorDatos && <p className="fl-error">{errorDatos}</p>}
+                </div>
+              </div>
+            </div>
+            <PieFijo>
+              <button type="button" className="fl-btn fl-btn--principal" disabled={guardando || !draft.nombre.trim() || !draft.apellido.trim()} onClick={guardar}>
+                {guardando ? "Guardando…" : "Guardar"}
+              </button>
+            </PieFijo>
+          </PaginaCelular>
+        )}
+
+        <Hoja
+          abierta={saliendo}
+          onCerrar={() => setSaliendo(false)}
+          titulo="¿Cerrar sesión?"
+          acciones={
+            <>
+              <button
+                type="button"
+                className="fl-btn fl-btn--principal"
+                onClick={async () => {
+                  await logout();
+                  router.replace("/login");
+                }}
+              >
+                Cerrar sesión
+              </button>
+              <button type="button" className="fl-btn fl-btn--secundario" onClick={() => setSaliendo(false)}>
+                Cancelar
+              </button>
+            </>
+          }
+        >
+          <p>Para volver a entrar vas a necesitar tu email o tu cuenta de Google.</p>
+        </Hoja>
+
+        <Hoja
+          abierta={borrar === "bloqueado"}
+          onCerrar={() => setBorrar("no")}
+          titulo="Todavía no podés borrar tu cuenta"
+          acciones={
+            <>
+              <Link href="/equipo" className="fl-btn fl-btn--principal">
+                Ir a Equipo
+              </Link>
+              <button type="button" className="fl-btn fl-btn--secundario" onClick={() => setBorrar("no")}>
+                Entendido
+              </button>
+            </>
+          }
+        >
+          <p>Sos el dueño de {nombrePyme}. Primero transferí la PyME a otro miembro desde Equipo. Después vas a poder borrar tu cuenta.</p>
+        </Hoja>
+
+        <Hoja
+          abierta={borrar === "confirmar"}
+          onCerrar={() => !borrando && setBorrar("no")}
+          titulo="¿Borrar tu cuenta?"
+          acciones={
+            <>
+              <button type="button" className="fl-btn fl-btn--peligro" disabled={borrando} onClick={confirmarBorrar}>
+                {borrando ? "Borrando…" : "Sí, borrar mi cuenta"}
+              </button>
+              <button type="button" className="fl-btn fl-btn--secundario" disabled={borrando} onClick={() => setBorrar("no")}>
+                Cancelar
+              </button>
+            </>
+          }
+        >
+          <p>
+            {esDueno
+              ? `Sos el único miembro de ${nombrePyme}: al borrar tu cuenta, la PyME queda suspendida y nadie más puede entrar. No se puede deshacer.`
+              : "Se borran tus datos y salís de la PyME. Los viajes que asignaste quedan en la PyME. No se puede deshacer."}
+          </p>
+        </Hoja>
+      </div>
+    );
+  }
 
   return (
     <div className="fl fl-pantalla">

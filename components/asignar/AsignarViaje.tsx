@@ -33,6 +33,9 @@ import {
   type Vista,
 } from "./estado";
 import MapaAsignar from "./MapaAsignar";
+import { DiasChips, PasosCelular } from "./AsignarCelular";
+import { useCelular } from "@/hooks/useCelular";
+import { Fila, Grupo } from "@/components/celular/Lista";
 import { Calendario, HoraPicker, PasoCarga, PasoChofer, PasoNotas, PasoRecorrido, PasoServicio } from "./Pasos";
 
 /**
@@ -44,6 +47,17 @@ const ANTICIPACION = Number(process.env.NEXT_PUBLIC_ANTICIPACION_MINIMA_MINUTOS 
 type Props =
   | { modo: "crear"; orgId: number; facturaAPorDefecto: boolean; suspendida: boolean }
   | { modo: "editar"; orgId: number; viaje: ViajePyme; suspendida: boolean };
+
+const PASOS_CEL = ["recorrido", "servicio", "chofer", "cuando", "detalles"] as const;
+type PasoCel = (typeof PASOS_CEL)[number] | "revisar";
+const PREGUNTA_CEL: Record<PasoCel, string> = {
+  recorrido: "¿De dónde a dónde?",
+  servicio: "¿Qué vehículo?",
+  chofer: "¿Quién lo lleva?",
+  cuando: "¿Cuándo sale?",
+  detalles: "Detalles para el chofer",
+  revisar: "Revisá el viaje",
+};
 
 /** El primer paso sin completar después de `desde` (o la nota final). */
 function siguiente(e: EstadoAsignar, desde: Paso): Vista {
@@ -75,6 +89,11 @@ export default function AsignarViaje(props: Props) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creado, setCreado] = useState<ViajePyme | null>(null);
+
+  // Celu: otro orden (Recorrido, Vehículo, Chofer, Cuándo, Detalles) y al final Revisar.
+  // Editar arranca en Revisar.
+  const celular = useCelular();
+  const [pasoCel, setPasoCel] = useState<PasoCel>(editar ? "revisar" : "recorrido");
 
   useEffect(() => {
     apiPyme
@@ -222,6 +241,7 @@ export default function AsignarViaje(props: Props) {
                   setCreado(null);
                   setE(estadoVacio(e.facturaA));
                   setVista("chofer");
+                  setPasoCel("recorrido");
                   setAbierta(0);
                 }}
               >
@@ -259,6 +279,195 @@ export default function AsignarViaje(props: Props) {
     .filter((p) => p.lat != null)
     .map((p) => p.nombreLugar ?? p.direccion)
     .join(" → ");
+
+  if (celular) {
+    const listoCel = (p: PasoCel): boolean =>
+      p === "revisar" ? completo : p === "detalles" ? notasOk : pasoListo(e, p);
+    const iCel = pasoCel === "revisar" ? -1 : PASOS_CEL.indexOf(pasoCel);
+    /** Después de un paso: el próximo que falte, o Revisar. */
+    const seguir = () => {
+      if (pasoCel === "detalles" && !e.cargaVista) setE({ ...e, cargaVista: true });
+      const resto = PASOS_CEL.slice(iCel + 1).find((p) => !listoCel(p));
+      setPasoCel(editar ? "revisar" : (resto ?? "revisar"));
+    };
+    const salir = () => (props.modo === "editar" ? router.push(`/viajes/${props.viaje.id_viaje}`) : router.back());
+    const pista =
+      est?.inicio_estimado && est.fin_estimado
+        ? `Sale ${horaAR(est.inicio_estimado)} · llega ${horaAR(est.fin_estimado)}`
+        : null;
+    const vehiculo = servicioTxt || "—";
+    const sale = e.fecha && e.hora != null && e.minuto != null ? textoSale(e.fecha, e.hora, e.minuto) : "";
+    const textoBoton = enviando
+      ? editar
+        ? "Guardando…"
+        : "Asignando…"
+      : editar
+        ? "Guardar cambios"
+        : `Asignar${chofer ? ` a ${chofer.nombre}` : ""}${precio ? ` · ${formatARS(precio.total)}` : ""}`;
+
+    return (
+      <PasosCelular
+        titulo={props.modo === "editar" ? `Editar VJ-${props.viaje.id_viaje}` : "Asignar un viaje"}
+        onSalir={salir}
+        mapa={
+          <>
+            <MapaAsignar paradas={e.paradas} lugares={lugares} estimado={est} enRecorrido={pasoCel === "recorrido"} onLugar={lugarDelMapa} />
+            {pista && <span className="cel-as__pista">{pista}</span>}
+          </>
+        }
+        n={pasoCel === "revisar" ? null : iCel + 1}
+        total={PASOS_CEL.length}
+        pregunta={PREGUNTA_CEL[pasoCel]}
+        onAnterior={pasoCel === "revisar" ? (editar ? undefined : () => setPasoCel("detalles")) : iCel > 0 ? () => setPasoCel(PASOS_CEL[iCel - 1]) : undefined}
+        claveCuerpo={pasoCel}
+        arriba={
+          <>
+            {suspendida && <Aviso tipo="warn">Tu PyME está suspendida: podés ver todo, pero no asignar ni editar viajes.</Aviso>}
+            {errorCarga && <Aviso>{errorCarga}</Aviso>}
+            {props.modo === "editar" && props.viaje.estado === "CONFIRMADO" && pasoCel === "revisar" && (
+              <Aviso tipo="warn">Ya está confirmado: si guardás cambios, el viaje vuelve a «Asignado» y {nombreChofer || "el chofer"} lo tiene que confirmar de nuevo.</Aviso>
+            )}
+            {props.modo === "editar" && !props.viaje.motivo && pasoCel === "revisar" && (
+              <Aviso tipo="warn">Este viaje es anterior al motivo obligatorio: completá «Para qué es» para poder guardar.</Aviso>
+            )}
+          </>
+        }
+        pie={
+          pasoCel === "revisar" ? (
+            <button type="button" className="fl-btn fl-btn--principal" disabled={!completo || enviando || suspendida} onClick={enviar}>
+              {textoBoton}
+            </button>
+          ) : (
+            <button type="button" className="fl-btn fl-btn--principal" disabled={!listoCel(pasoCel)} onClick={seguir}>
+              {editar ? "Listo" : "Seguir"}
+            </button>
+          )
+        }
+      >
+        {pasoCel === "recorrido" && (
+          <PasoRecorrido
+            paradas={e.paradas}
+            lugares={lugares}
+            abierta={abierta}
+            setAbierta={setAbierta}
+            bloqueado={suspendida}
+            onCambiar={(ps) => cambiar({ paradas: ps })}
+          />
+        )}
+        {pasoCel === "servicio" && (
+          <PasoServicio
+            servicio={e.servicio}
+            ayudantes={e.ayudantes}
+            escalera={escalera}
+            onServicio={(s) => {
+              const ay = s === "EQUIPO" ? 2 : e.ayudantes === 2 ? null : e.ayudantes;
+              cambiar({ servicio: s, ayudantes: escalera && ay === 0 ? null : ay });
+            }}
+            onAyudantes={(n) => cambiar({ ayudantes: n })}
+          />
+        )}
+        {pasoCel === "chofer" && <PasoChofer choferes={choferes} elegido={e.chofer} fijo={editar} onElegir={(id) => cambiar({ chofer: id })} />}
+        {pasoCel === "cuando" && (
+          <div className="as-cuando">
+            <span className="as-hora__titulo">Día</span>
+            <DiasChips
+              fecha={e.fecha}
+              hoy={hoy}
+              habilitado={(f) => f >= hoy && valido(f, 23, 45)}
+              onElegir={(f) => {
+                const sigue = e.hora != null && e.minuto != null && valido(f, e.hora, e.minuto);
+                cambiar(sigue ? { fecha: f } : { fecha: f, hora: null, minuto: null });
+              }}
+            />
+            {e.fecha ? (
+              <HoraPicker
+                hora={e.hora}
+                minuto={e.minuto}
+                valido={(h, m) => valido(e.fecha!, h, m)}
+                onHora={(h) => cambiar({ hora: h, minuto: [0, 15, 30, 45].find((x) => valido(e.fecha!, h, x)) ?? 0 })}
+                onMinuto={(m) => cambiar({ minuto: m })}
+              />
+            ) : (
+              <p className="as-nota">Elegí el día y después la hora.</p>
+            )}
+          </div>
+        )}
+        {pasoCel === "detalles" && (
+          <>
+            <PasoNotas motivo={e.motivo} indicaciones={e.indicaciones} largoDescripcion={largoDescripcion} onCambiar={(c) => cambiar(c)} />
+            <PasoCarga
+              queEs={e.queEs}
+              bultos={e.bultos}
+              peso={e.peso}
+              pesoOtro={e.pesoOtro}
+              cuidados={e.cuidados}
+              onCambiar={(c) => cambiar(c)}
+              onCuidados={(c) => cambiar({ cuidados: c, cargaVista: true })}
+              onSaltear={() => cambiar({ cargaVista: true })}
+            />
+          </>
+        )}
+        {pasoCel === "revisar" && (
+          <>
+            <Grupo>
+              <Fila titulo="Recorrido" sub={recorridoTxt || "—"} onClick={() => setPasoCel("recorrido")} />
+              <Fila titulo="Vehículo" sub={vehiculo} onClick={() => setPasoCel("servicio")} />
+              <Fila
+                titulo="Chofer"
+                sub={editar ? `${nombreChofer || "—"} · para cambiarlo, usá «Reasignar»` : nombreChofer || "—"}
+                onClick={editar ? undefined : () => setPasoCel("chofer")}
+              />
+              <Fila
+                titulo="Cuándo"
+                sub={sale ? `${sale}${est?.fin_estimado ? ` · llega ${horaAR(est.fin_estimado)}` : ""}` : "—"}
+                onClick={() => setPasoCel("cuando")}
+              />
+              <Fila
+                titulo="Detalles"
+                sub={[e.motivo.trim(), resumenCarga(e)].filter(Boolean).join(" · ") || "—"}
+                onClick={() => setPasoCel("detalles")}
+              />
+            </Grupo>
+            <div className="cel-tarjeta cel-as__precio">
+              <span className="cel-as__precio-etq">
+                Precio estimado de Fleter
+                <Info>Lo calcula Fleter con el recorrido, el horario y el servicio. Es una estimación: el precio final sale del viaje real.</Info>
+              </span>
+              {cotizando ? (
+                <span className="fl-esq" style={{ width: 160, height: 34 }} />
+              ) : precio ? (
+                <>
+                  <strong className="cel-as__precio-total">{formatARS(precio.total)}</strong>
+                  <span className="cel-as__precio-rango">
+                    Entre {formatARS(precio.bajo)} y {formatARS(precio.alto)}
+                    {est?.distancia_km != null ? ` · ${Math.round(est.distancia_km)} km` : ""}
+                  </span>
+                </>
+              ) : (
+                <span className="as-precio__vacio">{errorPrecio ?? "Completá chofer, día, recorrido y servicio."}</span>
+              )}
+            </div>
+            <Grupo>
+              <Fila
+                titulo={
+                  <span className="as-etq">
+                    Factura A <Info>Si la necesitás, el precio incluye el IVA discriminado.</Info>
+                  </span>
+                }
+                derecha={<Interruptor activo={e.facturaA} etiqueta="Factura A" onCambiar={(v) => cambiar({ facturaA: v })} />}
+              />
+            </Grupo>
+            {!completo && !suspendida && <p className="as-falta">Falta: {faltan.join(", ")}.</p>}
+            {error && (
+              <p className="fl-error" role="alert">
+                {error}
+              </p>
+            )}
+          </>
+        )}
+      </PasosCelular>
+    );
+  }
 
   return (
     <div className="fl fl-pantalla as">

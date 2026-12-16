@@ -132,3 +132,34 @@ suspensión recién después de montar (si no, la hidratación falla). Con el ba
 6. **Asignar y editar** con `estimar-precio` v3 y paradas viejas sin lugar.
 7. **Desvincular** un chofer con viajes y series, y con uno en curso (409).
 8. **Google Places** en Lugares con la clave real.
+
+## Versión de celular (15-12)
+
+Lo que pide `celular/` del paquete de diseño, debajo de 760 px (`hooks/useCelular.ts`, `MEDIA_CELULAR`).
+Arriba de ese ancho no cambia nada: la compu es la del rediseño de arriba.
+
+- **Componentes** en `components/celular/`: `Barras` (barra de arriba, barra de abajo con Inicio / Viajes /
+  Asignar / En curso / Más, barra sobre el mapa, pie fijo, página que tapa todo), `Lista` (grupos, filas, datos,
+  avatar), `Segmentado` (segmentado, chips, contador) y `Hoja` (hoja que sube desde abajo). Estilos en
+  `styles/pyme/celular.css`, prefijo `cel-`.
+- **Comunes que cambian solos en el celu:** `Capsula` → segmentado; `ConfirmarEnLinea` → hoja de abajo; `Info` →
+  se abre tocando, en una caja gris a lo ancho.
+- **`ClienteShell`:** sin el encabezado de arriba; barra de arriba con título y volver; barra de abajo salvo en
+  Asignar, Editar y Programar una serie (pantalla completa). Las pantallas viejas (Viajes, Series, Facturación,
+  detalle) usan la barra por defecto y su contenido de siempre.
+- **Pantalla nueva `/mas`** (sólo celu; en la compu redirige a `/panel`): perfil, Series, Lugares, Facturación,
+  Choferes, Equipo y Cerrar sesión, según permisos.
+- **Inicio, Choferes, Lugares, Equipo, Perfil:** versión de celu en la misma página (`if (celular)`), con la misma
+  lógica (en Equipo y Choferes la lógica se sacó a hooks para no duplicarla).
+- **Asignar, Editar y Serie:** mapa arriba y hoja con los pasos de a uno, en el orden del diseño (Recorrido,
+  Vehículo, Chofer, Cuándo, Detalles) y al final Revisar. Editar arranca en Revisar. Mismo estado y mismos
+  pasos que la compu (`components/asignar/AsignarCelular.tsx`). El precio sigue saliendo de `estimar-precio`.
+- **Arreglo de paso:** el ⓘ (`Info`) ahora es un `span role="button"`: iba dentro de botones (vehículo,
+  ayudantes) y React avisaba `<button>` dentro de `<button>`.
+
+**Diferencias con el diseño, a propósito:** lo que el back no tiene sigue oculto también en el celu (agenda del
+chofer, viajes por chofer y por lugar, "Semana por medio", "Avisos por mail"). Los pasos usan las mismas piezas
+de la compu, apretadas a una columna, en lugar de redibujar cada control.
+
+**Recorrido en MOCK** a 390 px en Chrome: todas las pantallas y el alta completa de un viaje. No se probó en un
+celular real ni contra staging o producción.

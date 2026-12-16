@@ -34,6 +34,8 @@ Rediseño de la web de la PyME (12-2026: encabezado arriba en lugar de la barra 
 nuevas, permisos por miembro, dueño, suscripción, analytics del back y borrar cuenta):
 **`docs/CAMBIOS-REDISENO-12-2026.md`**. Componentes comunes en `components/ui/`, estilos en
 `styles/pyme/`. Permisos: `useOrganizacion().puede(p)`; sin el campo, todo permitido.
+Versión de celular (< 760 px, `useCelular()`): componentes en `components/celular/`, estilos en
+`styles/pyme/celular.css`; ver la sección "Versión de celular" del mismo doc.
 
 ## Stack
 Verificado contra `package.json`:

@@ -1,0 +1,696 @@
+/* Versión de celular de la web de la PyME (por debajo de 760 px). Prefijo `cel-`.
+   Medidas: "celular/vista estatica.html" y "celular/prototipo.dc.html" de cada pantalla, a 390 px.
+   En la compu nada de esto se ve: los componentes `cel-*` sólo se dibujan con `useCelular()`. */
+
+:root {
+  --cel-linea: #EFE9DD;
+  --cel-gris: #F4EFE6;
+  --cel-seg-fondo: #EFE9DD;
+  --cel-sombra: 0 1px 2px rgba(27, 26, 23, .06), 0 6px 20px rgba(27, 26, 23, .05);
+  --cel-abajo: 70px;
+}
+[data-theme="dark"] {
+  --cel-linea: var(--line);
+  --cel-gris: var(--surface-2);
+  --cel-seg-fondo: var(--surface-2);
+  --cel-sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
+}
+
+@keyframes cel-sube { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cel-fondo { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cel-pagina { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ── Barra de arriba ───────────────────────────────────────────────── */
+.cel-arriba {
+  flex: none;
+  min-height: 60px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--fl-fondo);
+  border-bottom: 1px solid var(--cel-linea);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.cel-arriba__iso.isotipo { width: 26px; height: 26px; flex: none; }
+.cel-arriba__volver {
+  width: 36px;
+  height: 40px;
+  margin-left: -8px;
+  border: 0;
+  background: transparent;
+  color: var(--fl-tinta);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  cursor: pointer;
+}
+.cel-arriba__textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cel-arriba__titulo { font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cel-arriba__sub { font-size: 12.5px; font-weight: 700; color: var(--fl-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cel-arriba__accion {
+  flex: none;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fl-naranja);
+  color: #1B1A17;
+  font: 800 14px var(--font-ui);
+  cursor: pointer;
+}
+.cel-arriba__accion:disabled { opacity: .5; cursor: not-allowed; }
+.cel-arriba__avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--fl-naranja);
+  color: #1B1A17 !important;
+  font: 800 14px var(--font-ui);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  flex: none;
+}
+
+/* ── Barra de abajo ────────────────────────────────────────────────── */
+.cel-abajo {
+  flex: none;
+  height: var(--cel-abajo);
+  padding: 6px 8px calc(10px + env(safe-area-inset-bottom, 0px));
+  box-sizing: content-box;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  background: var(--fl-superficie);
+  border-top: 1px solid var(--cel-linea);
+  position: relative;
+  z-index: 20;
+}
+.cel-abajo__item,
+.cel-abajo__asignar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-decoration: none;
+  position: relative;
+  color: var(--fl-apagado) !important;
+  font-size: 11.5px;
+  font-weight: 700;
+  -webkit-tap-highlight-color: transparent;
+}
+.cel-abajo__item.is-activo { color: var(--fl-naranja) !important; }
+.cel-abajo__item.is-activo span { color: var(--fl-tinta); font-weight: 800; }
+.cel-abajo__item.is-apagado { opacity: .35; }
+.cel-abajo__asignar { color: var(--fl-tinta) !important; font-weight: 800; }
+.cel-abajo__mas {
+  width: 50px;
+  height: 50px;
+  margin-top: -22px;
+  border-radius: 999px;
+  background: var(--fl-naranja);
+  color: #1B1A17;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(232, 93, 42, .35), 0 0 0 4px var(--fl-superficie);
+  transition: transform .12s;
+}
+.cel-abajo__asignar:active .cel-abajo__mas { transform: scale(.94); }
+.cel-abajo__badge {
+  position: absolute;
+  top: -2px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--fl-naranja);
+  color: #1B1A17 !important;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px var(--fl-superficie);
+}
+.cel-abajo__punto {
+  position: absolute;
+  top: 0;
+  left: calc(50% + 8px);
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--fl-naranja);
+  box-shadow: 0 0 0 2px var(--fl-superficie);
+}
+
+/* ── El shell en el celu ───────────────────────────────────────────── */
+.fl-app.is-celular .fl-enc { display: none; }
+.fl-app.is-celular .fl-enc__avisos { padding: 10px 16px 0; }
+.fl-app.is-celular .fl-app__main.content { padding: 0; }
+/* Las pantallas que no cambian, con aire alrededor y sin el ancho máximo de la compu. */
+.fl-app.is-celular .fl-app__main.content.cel-viejo { padding: 16px 16px 28px; }
+.fl-app.is-celular .fl-app__main.content > :not(.fl-pantalla) { max-width: none; }
+
+/* Contenido de una pantalla de celu: columna con aire. */
+.cel-cuerpo {
+  padding: 16px 16px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.cel-cuerpo--apretado { gap: 14px; }
+.cel-nota {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cel-gris);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--fl-tinta-2);
+}
+.cel-ok {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--fl-ok-fondo);
+  color: var(--fl-ok-texto);
+  font-size: 14.5px;
+  font-weight: 800;
+}
+
+/* ── Listas agrupadas ──────────────────────────────────────────────── */
+.cel-grupo { display: flex; flex-direction: column; }
+.cel-grupo__titulo { margin: 0 4px 8px; font-size: 13px; font-weight: 800; color: var(--fl-sub); }
+.cel-grupo__tarjeta {
+  background: var(--fl-superficie);
+  border-radius: 18px;
+  box-shadow: var(--cel-sombra);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.cel-grupo__pie { margin: 10px 4px 0; font-size: 13.5px; font-weight: 600; line-height: 1.45; color: var(--fl-sub); }
+.cel-fila {
+  width: 100%;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  border: 0;
+  background: var(--fl-superficie);
+  text-align: left;
+  font: 600 15px var(--font-ui);
+  color: var(--fl-tinta) !important;
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .2s, transform .12s;
+}
+div.cel-fila { cursor: default; }
+.cel-fila + .cel-fila,
+.cel-grupo__tarjeta > * + * { border-top: 1px solid var(--cel-linea); }
+.cel-fila:is(a, button):active:not(:disabled) { background: var(--cel-gris); }
+.cel-fila:disabled { cursor: not-allowed; }
+.cel-fila__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cel-fila__titulo { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.cel-fila__sub { font-size: 13.5px; font-weight: 600; color: var(--fl-sub); line-height: 1.35; }
+.cel-fila__sub--corta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cel-fila__valor { font-size: 14.5px; font-weight: 600; color: var(--fl-sub); white-space: nowrap; }
+.cel-fila__flecha { flex: none; color: #B5AD9E; }
+.cel-fila--naranja .cel-fila__titulo { color: var(--fl-naranja-texto); font-weight: 800; }
+.cel-fila--peligro .cel-fila__titulo { color: var(--fl-peligro); font-weight: 800; }
+.cel-fila--apagado .cel-fila__titulo,
+.cel-fila:disabled .cel-fila__titulo { color: #B5AD9E; }
+.cel-fila:disabled .cel-fila__sub { color: #B5AD9E; }
+
+.cel-dato {
+  min-height: 64px;
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+}
+.cel-dato__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cel-dato__etiqueta { font-size: 13px; font-weight: 700; color: var(--fl-sub); }
+.cel-dato__valor { font-size: 16px; font-weight: 600; color: var(--fl-tinta); overflow-wrap: anywhere; }
+
+.cel-icono {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.cel-icono--naranja { background: var(--fl-naranja-suave); color: var(--fl-naranja-texto); }
+.cel-icono--gris { background: var(--cel-gris); color: var(--fl-sub); }
+.cel-icono--lleno { background: var(--fl-naranja); color: #1B1A17; }
+
+.cel-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 800 14px var(--font-ui);
+}
+.cel-avatar--suave { background: var(--fl-naranja-suave); color: var(--fl-naranja-texto); }
+.cel-avatar--lleno { background: var(--fl-naranja); color: #1B1A17; }
+.cel-avatar--apagado { background: var(--fl-gris-suave); color: #B5AD9E; }
+.cel-avatar--grande { width: 76px; height: 76px; font-size: 24px; }
+
+/* Cabecera de una ficha: avatar grande, nombre, estado. */
+.cel-ficha { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding-top: 6px; }
+.cel-ficha__nombre { font-size: 24px; }
+.cel-ficha__sub { font-size: 14px; font-weight: 600; color: var(--fl-sub); }
+.cel-ficha__chico { font-size: 13px; font-weight: 600; color: var(--fl-apagado); }
+
+/* Insignias de estado (Libre, En viaje, Dueño…). */
+.cel-insignia { flex: none; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.cel-insignia--ok { background: var(--fl-ok-fondo); color: var(--fl-ok-texto); }
+.cel-insignia--naranja { background: var(--fl-naranja-suave); color: var(--fl-naranja-texto); }
+.cel-insignia--lleno { background: var(--fl-naranja); color: #1B1A17; }
+.cel-insignia--apagado { background: var(--fl-gris-suave); color: var(--fl-apagado); }
+
+/* Acción de peligro como tarjeta (Desvincular, Borrar este lugar, Salir de la PyME). */
+.cel-peligro {
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--fl-superficie);
+  box-shadow: var(--cel-sombra);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  font: 600 15px var(--font-ui);
+  color: var(--fl-peligro);
+}
+.cel-peligro strong { font-weight: 800; font-size: 16px; }
+.cel-peligro span { font-size: 13.5px; font-weight: 600; color: var(--fl-sub); line-height: 1.4; }
+.cel-peligro:disabled,
+.cel-peligro[aria-disabled="true"] { color: #B5AD9E; cursor: not-allowed; }
+.cel-peligro:disabled span,
+.cel-peligro[aria-disabled="true"] span { color: #B5AD9E; }
+
+/* ── Selector segmentado ───────────────────────────────────────────── */
+.cel-seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--cel-seg-fondo);
+  gap: 0;
+  flex: none;
+  min-width: 0;
+}
+.cel-seg__item {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 700 14px var(--font-ui);
+  color: var(--fl-sub);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background .2s, box-shadow .2s, color .2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.cel-seg__item.is-activo {
+  font-weight: 800;
+  background: var(--fl-superficie);
+  color: var(--fl-tinta);
+  box-shadow: 0 1px 3px rgba(27, 26, 23, .14), 0 0 0 .5px rgba(27, 26, 23, .05);
+}
+.cel-seg__item:disabled { opacity: .45; cursor: not-allowed; }
+.cel-seg--alto .cel-seg__item { height: 38px; }
+/* Lo que la cápsula pone a la derecha del texto (marca de paso, número). */
+.cel-seg__item .fl-capsula__badge { position: static; }
+
+/* ── Chips ─────────────────────────────────────────────────────────── */
+.cel-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cel-chips--desliza {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 0 16px;
+  scrollbar-width: none;
+}
+.cel-chips--desliza::-webkit-scrollbar { display: none; }
+.cel-chip {
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 999px;
+  flex: none;
+  cursor: pointer;
+  font: 700 14px var(--font-ui);
+  white-space: nowrap;
+  border: 1.5px solid var(--fl-linea-2);
+  background: var(--fl-superficie);
+  color: var(--fl-tinta);
+  transition: background .2s, border-color .2s, color .2s, transform .12s;
+  -webkit-tap-highlight-color: transparent;
+}
+.cel-chip.is-activo { border-color: var(--fl-naranja); background: var(--fl-naranja-suave); color: var(--fl-naranja-texto); }
+.cel-chip:disabled { border-color: var(--cel-linea); background: var(--fl-gris-suave); color: #B5AD9E; cursor: not-allowed; }
+.cel-chip:active:not(:disabled) { transform: scale(.97); }
+
+/* ── Contador − n + ────────────────────────────────────────────────── */
+.cel-contador { display: flex; align-items: center; gap: 4px; }
+.cel-contador button {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1.5px solid var(--fl-linea-2);
+  background: var(--fl-superficie);
+  font: 800 18px var(--font-ui);
+  color: var(--fl-tinta);
+  cursor: pointer;
+}
+.cel-contador button:disabled { opacity: .4; cursor: not-allowed; }
+.cel-contador span { min-width: 50px; text-align: center; font: 800 20px var(--font-ui); }
+
+/* ── Hoja que sube desde abajo ─────────────────────────────────────── */
+.cel-hoja__fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(27, 26, 23, .4);
+  animation: cel-fondo .25s ease both;
+  display: flex;
+  align-items: flex-end;
+}
+.cel-hoja {
+  width: 100%;
+  max-height: 88%;
+  overflow-y: auto;
+  background: var(--fl-superficie);
+  border-radius: 24px 24px 0 0;
+  padding: 10px 20px calc(26px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: cel-sube .32s var(--fl-curva) both;
+}
+.cel-hoja__manija { align-self: center; width: 40px; height: 5px; border-radius: 999px; background: var(--fl-linea-2); }
+.cel-hoja__titulo { font-size: 20px; }
+.cel-hoja__cuerpo { display: flex; flex-direction: column; gap: 14px; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--fl-sub); }
+.cel-hoja__cuerpo p { margin: 0; }
+.cel-hoja__acciones { display: flex; flex-direction: column; gap: 10px; }
+.cel-hoja .fl-btn--grande { height: 52px; border-radius: 16px; font-size: 16px; font-weight: 800; }
+
+/* Código para canjear (invitar). */
+.cel-codigo {
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--fl-naranja-suave);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.cel-codigo strong { font: 700 30px var(--font-mono); letter-spacing: .12em; color: var(--fl-tinta); }
+.cel-codigo span { font-size: 13px; font-weight: 700; color: var(--fl-naranja-texto); line-height: 1.4; }
+
+/* ── Pie fijo (botón principal a todo el ancho) ────────────────────── */
+.cel-pie {
+  flex: none;
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--cel-linea);
+  background: var(--fl-fondo);
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+.cel-pie .fl-btn { width: 100%; height: 52px; border-radius: 16px; font-size: 16px; font-weight: 800; box-shadow: none; }
+
+/* ── Página de detalle que tapa todo ───────────────────────────────── */
+.cel-pagina {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--fl-fondo);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: cel-pagina .3s var(--fl-curva) both;
+}
+.cel-pagina__scroll { flex: 1; min-height: 0; overflow-y: auto; }
+
+/* Campos del celu (formularios a todo el ancho). */
+.cel-campos { display: flex; flex-direction: column; gap: 16px; }
+.cel-campo { display: flex; flex-direction: column; gap: 8px; }
+.cel-campo > span:first-child { font-size: 13px; font-weight: 800; color: var(--fl-sub); display: flex; align-items: center; gap: 8px; }
+.cel-campo input,
+.cel-campo textarea {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--fl-linea-2);
+  background: var(--fl-superficie);
+  font: 600 16px var(--font-ui);
+  color: var(--fl-tinta);
+  box-sizing: border-box;
+}
+.cel-campo textarea { min-height: 70px; resize: vertical; }
+.cel-campo input:focus,
+.cel-campo textarea:focus { outline: none; border-color: var(--fl-naranja); }
+.cel-campo input:disabled { background: var(--fl-gris-suave); color: var(--fl-sub); }
+
+/* Buscador (agregar un lugar). */
+.cel-buscador {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--fl-naranja);
+  background: var(--fl-superficie);
+}
+.cel-buscador input { flex: 1; min-width: 0; border: 0; background: transparent; font: 600 16px var(--font-ui); color: var(--fl-tinta); outline: none; }
+
+/* Mapa chico en una tarjeta (detalle de un lugar). */
+.cel-mapita { height: 190px; border-radius: 18px; overflow: hidden; background: var(--fl-gris-suave); position: relative; }
+.cel-mapita > * { height: 100%; }
+
+/* ⓘ que se abre con un toque: caja gris debajo. */
+.fl-tip.fl-tip--celular {
+  background: var(--cel-gris);
+  color: var(--fl-tinta-2);
+  box-shadow: 0 8px 24px rgba(27, 26, 23, .12);
+  border-radius: 12px;
+  font-size: 13.5px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+}
+
+/* ── Más ───────────────────────────────────────────────────────────── */
+.cel-perfil-tarjeta {
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--fl-superficie);
+  box-shadow: var(--cel-sombra);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-decoration: none;
+  color: var(--fl-tinta) !important;
+}
+.cel-perfil-tarjeta .cel-avatar { width: 52px; height: 52px; font-size: 17px; }
+.cel-perfil-tarjeta__textos { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cel-perfil-tarjeta__nombre { font-size: 17px; font-weight: 800; }
+.cel-perfil-tarjeta__sub { font-size: 13.5px; font-weight: 600; color: var(--fl-sub); }
+.cel-perfil-tarjeta__link { font-size: 13.5px; font-weight: 800; color: var(--fl-naranja-texto); }
+.cel-lema { margin: 4px 0 0; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--fl-apagado); }
+
+/* Botones flotantes sobre el mapa (asignar). */
+.cel-mapa-arriba { position: absolute; top: 12px; left: 14px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; pointer-events: none; }
+.cel-mapa-arriba > * { pointer-events: auto; }
+.cel-mapa-arriba__salir {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--fl-superficie);
+  color: var(--fl-tinta);
+  box-shadow: var(--fl-sombra-flotante);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+}
+.cel-mapa-arriba__titulo {
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--fl-superficie);
+  box-shadow: var(--fl-sombra-flotante);
+  display: flex;
+  align-items: center;
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cel-hoja, .cel-hoja__fondo, .cel-pagina { animation: none; }
+}
+
+/* En el celu la altura visible cambia con la barra del navegador. */
+.fl-app.is-celular { height: 100vh; height: 100dvh; }
+
+/* ── Tarjeta blanca genérica del celu ──────────────────────────────── */
+.cel-tarjeta { background: var(--fl-superficie); border-radius: 18px; box-shadow: var(--cel-sombra); }
+
+/* ── Inicio (Analytics) ────────────────────────────────────────────── */
+.cel-an__periodo { display: grid; grid-template-columns: 46px 1fr 46px; align-items: center; gap: 8px; }
+.cel-an__label { font-size: 26px; text-align: center; }
+.cel-an__total { padding: 18px 18px 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cel-an__total-tit { font-size: 14px; font-weight: 700; color: var(--fl-sub); }
+.cel-an__total-num { font-family: var(--font-display); font-weight: 400; font-size: 38px; line-height: 1; letter-spacing: -0.02em; color: var(--fl-naranja); }
+.cel-an__pastilla { padding: 5px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 800; }
+.cel-an__pastilla.is-bien { background: var(--fl-ok-fondo); color: var(--fl-ok-texto); }
+.cel-an__pastilla.is-mal { background: var(--fl-peligro-fondo); color: var(--fl-peligro-texto); }
+.cel-an__pastilla.is-igual { background: var(--fl-gris-suave); color: var(--fl-sub); }
+.cel-an__nota { font-size: 13px; font-weight: 600; color: var(--fl-sub); line-height: 1.4; }
+.cel-an__kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cel-an__kpi { padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cel-an__kpi-tit { font-size: 13px; font-weight: 700; color: var(--fl-sub); }
+.cel-an__kpi-valor { font-family: var(--font-display); font-weight: 400; font-size: 22px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cel-an__kpi-det { font-size: 12.5px; font-weight: 700; line-height: 1.35; }
+.cel-an__kpi-det.is-bien { color: var(--fl-ok-texto); }
+.cel-an__kpi-det.is-mal { color: var(--fl-peligro); }
+.cel-an__kpi-det.is-igual { color: var(--fl-sub); }
+.cel-an__graf { padding: 16px 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+.cel-an__graf-tit { font-size: 20px; }
+.cel-an__intro { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.45; color: var(--fl-sub); }
+.cel-an__notas { grid-template-columns: 1fr; font-size: 13px; gap: 6px; margin: 0; }
+.cel-an__graf .an-graf__x, .cel-an__graf .an-graf__num { font-size: 15px; }
+
+/* ── Lugares ───────────────────────────────────────────────────────── */
+.cel-lugar-dir { display: flex; flex-direction: column; gap: 3px; padding: 0 4px; }
+.cel-lugar-dir strong { font-size: 16px; font-weight: 800; }
+.cel-lugar-dir span { font-size: 14px; font-weight: 600; color: var(--fl-sub); }
+.cel-buscar-lugar input {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--fl-naranja);
+  background: var(--fl-superficie);
+  font: 600 16px var(--font-ui);
+  color: var(--fl-tinta);
+  box-sizing: border-box;
+}
+.cel-buscar-lugar input:focus { outline: none; }
+.cel-dato--columna { flex-direction: column; align-items: stretch; gap: 10px; }
+
+/* ── Asignar / Editar / Serie en el celu: mapa arriba, hoja con los pasos abajo ── */
+.cel-as { display: flex; flex-direction: column; height: 100dvh; min-height: 0; background: var(--fl-fondo); }
+.cel-as__mapa { position: relative; flex: 0 0 34dvh; min-height: 190px; background: var(--fl-gris-suave); }
+.cel-as__mapa .as__mapa { position: absolute; inset: 0; }
+.cel-as__mapa .as-horario { display: none; }
+.cel-as__mapa .as-pista { top: auto; bottom: 30px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 28px); font-size: 12.5px; }
+.cel-as__pista {
+  position: absolute;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #1B1A17;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cel-as__pista ~ .as__mapa .as-pista, .cel-as__mapa:has(.cel-as__pista) .as-pista { display: none; }
+.cel-as__hoja {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: -20px;
+  position: relative;
+  z-index: 3;
+  background: var(--fl-fondo);
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -8px 24px rgba(27, 26, 23, 0.1);
+  padding: 8px 16px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cel-as__hoja > * { flex-shrink: 0; }
+.cel-as__manija { align-self: center; width: 40px; height: 5px; border-radius: 999px; background: var(--fl-linea-2); margin-bottom: 4px; }
+.cel-as__progreso { height: 4px; border-radius: 999px; background: var(--fl-linea-2); overflow: hidden; }
+.cel-as__progreso span { display: block; height: 100%; background: var(--fl-naranja); border-radius: 999px; transition: width 0.25s; }
+.cel-as__cabeza { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+.cel-as__paso { font: 800 12px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--fl-sub); }
+.cel-as__ant { border: 0; background: transparent; padding: 4px 0; font: 800 14px var(--font-ui); color: var(--fl-naranja-texto); cursor: pointer; }
+.cel-as__preg { font-size: 24px; margin: 0; }
+.cel-as__cuerpo { display: flex; flex-direction: column; gap: 14px; }
+.cel-as .cel-pie { position: static; }
+.cel-as__precio { padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.cel-as__precio-etq { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--fl-sub); }
+.cel-as__precio-total { font-family: var(--font-display); font-weight: 400; font-size: 34px; line-height: 1.05; color: var(--fl-naranja); }
+.cel-as__precio-rango { font-size: 13.5px; font-weight: 600; color: var(--fl-sub); }
+
+/* Los pasos del escritorio, apretados a 360px. */
+.cel-as .as-grilla2 { grid-template-columns: 1fr; }
+.cel-as .as-chofer { height: auto; min-height: 64px; }
+.cel-as .as-hora__fila { flex-direction: column; align-items: stretch; }
+.cel-as .as-hora__h { height: 44px; }
+.cel-as .as-hora__cuartos { grid-template-columns: repeat(2, 1fr); }
+.cel-as .as-hora__c { min-height: 52px; }
+.cel-as input, .cel-as textarea, .cel-as select { font-size: 16px; }
+.cel-as .as-rec__grilla { grid-template-columns: repeat(2, 1fr); max-height: none; }
+.cel-as .as-queEs { grid-template-columns: repeat(3, 1fr); }
+.cel-as .as-opciones4 { grid-template-columns: repeat(2, 1fr); }
+.cel-as .as-kilos .fl-campo__control { max-width: none; }
+.cel-as .as-precio__vacio { max-width: none; }
+.cel-as .as-rep { align-self: stretch; }
+.cel-as .as-dias7 { gap: 6px; }
+.cel-as .as-dia { height: 44px; }
+.cel-as .as-dias31 { grid-template-columns: repeat(7, 1fr); }
+.cel-as .as-dia--mes { height: 38px; font-size: 14px; }
+.cel-as__tira { padding: 14px; }
+.cel-as__tira .as-tira { margin-top: 0; }
+.cel-as .as-tira__dias { grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; row-gap: 5px; }
+.cel-as .as-tira__dia { font-size: 11px; padding: 3px 0; }
+/* Pantallas viejas: el título ya está en la barra de arriba. */
+.fl-app.is-celular .cel-viejo > * > .section-header:first-child h2 { display: none; }
+.fl-app.is-celular .cel-viejo > * > .section-header:first-child p { margin-top: 0; }

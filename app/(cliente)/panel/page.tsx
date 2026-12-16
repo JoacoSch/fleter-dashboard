@@ -28,6 +28,10 @@ import Capsula from "@/components/ui/Capsula";
 import Recibo, { Corte } from "@/components/ui/Recibo";
 import Esqueleto from "@/components/ui/Esqueleto";
 import Grafico, { VISTAS, introDe, notasDe, porUnidad, type Vista } from "@/components/analytics/Grafico";
+import { useCelular } from "@/hooks/useCelular";
+import { BarraArriba } from "@/components/celular/Barras";
+import { Fila, Grupo } from "@/components/celular/Lista";
+import { Chip, Chips } from "@/components/celular/Segmentado";
 
 interface Datos {
   clave: string;
@@ -61,6 +65,7 @@ export default function PanelPage() {
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pagados, setPagados] = useState<PrecioPagadoPendientes | null>(null);
+  const celular = useCelular();
 
   const P = periodo(rango, off, hoy);
   const clave = `${orgId}|${P.desde}|${P.hasta}|${P.agrupar}`;
@@ -124,6 +129,135 @@ export default function PanelPage() {
   function elegirRango(r: Rango) {
     setRango(r);
     setOff(0);
+  }
+
+  if (celular) {
+    const corto = (t: string | null | undefined | false) => (t ? t.replace(/ \([^)]*\)$/, "") : t);
+    const mesCorto = P.label.split(" de ")[0];
+    const titTotal = rango === "todo" ? "Gastaste en total" : rango === "mes" ? `Gastaste en ${mesCorto.toLowerCase()}` : `Gastaste · ${P.label}`;
+    const cmpTotal = a ? comparar(a.total_gastado, pa?.total_gastado, plata, vs) : null;
+    return (
+      <div className="fl-pantalla fl an cel-pantalla">
+        <BarraArriba
+          logo
+          titulo={profile?.nombre ? `Hola, ${profile.nombre}` : "Hola"}
+          sub={profile?.organizacion?.nombre}
+          accion={
+            <Link href="/perfil" className="cel-arriba__avatar" aria-label="Tu perfil">
+              {`${profile?.nombre?.[0] ?? ""}${profile?.apellido?.[0] ?? ""}`.toUpperCase()}
+            </Link>
+          }
+        />
+        <div className="cel-cuerpo cel-cuerpo--apretado">
+          <div className="cel-an__periodo">
+            {rango !== "todo" ? (
+              <button type="button" className="an__flecha" aria-label="Período anterior" onClick={() => setOff((o) => o - 1)}>
+                <ChevronLeft size={18} />
+              </button>
+            ) : (
+              <span />
+            )}
+            <h2 className="fl-titulo cel-an__label">{P.label.replace(" de ", " ")}</h2>
+            {rango !== "todo" ? (
+              <button type="button" className="an__flecha" aria-label="Período siguiente" onClick={() => setOff((o) => o + 1)}>
+                <ChevronRight size={18} />
+              </button>
+            ) : (
+              <span />
+            )}
+          </div>
+          <Capsula etiqueta="Período" items={RANGOS} activo={rango} onElegir={elegirRango} className="cel-seg--alto" />
+
+          {error && <Aviso>{error}</Aviso>}
+          {pagados && pagados.total > 0 && (
+            <Aviso tipo="info" titulo="¿Cuánto le pagaste al chofer?">
+              {pagados.total === 1 ? "Hay 1 viaje terminado" : `Hay ${pagados.total} viajes terminados`} sin el precio que pagaste:{" "}
+              {pagados.viajes.map((v, i) => (
+                <span key={v.id_viaje}>
+                  {i > 0 && ", "}
+                  <Link href={`/viajes/${v.id_viaje}`}>VJ-{v.id_viaje}</Link>
+                </span>
+              ))}
+              {pagados.total > pagados.viajes.length ? " y más." : "."}
+            </Aviso>
+          )}
+
+          <section className="cel-tarjeta cel-an__total">
+            <span className="cel-an__total-tit">{titTotal}</span>
+            {a ? <strong className="cel-an__total-num">{plata(a.total_gastado)}</strong> : <Esqueleto ancho="80%" alto={44} />}
+            {cmpTotal ? (
+              <>
+                <span className={`cel-an__pastilla ${tono(cmpTotal, false)}`}>{corto(cmpTotal)}</span>
+                {vs && <span className="cel-an__nota">Comparado con {vs}</span>}
+              </>
+            ) : (
+              <Esqueleto ancho="60%" />
+            )}
+          </section>
+
+          <div className="cel-an__kpis">
+            <KpiCel titulo="Terminados" valor={a ? `${a.finalizados} de ${a.solicitados}` : null} detalle={a && corto(comparar(a.finalizados, pa?.finalizados, (v) => `${v} viajes`, vs))} subeBien />
+            <KpiCel titulo="Pendientes" valor={a ? String(pend) : null} detalle={a && (pend ? "Todavía sin hacer" : "Nada pendiente")} neutro />
+            <KpiCel titulo="Cancelación" valor={a ? (canc === null ? "—" : `${canc} %`) : null} detalle={a && corto(comparar(canc, cancelacionPct(pa?.tasa_cancelacion ?? null), (v) => `${v} %`, vs, "pp"))} />
+            <KpiCel titulo="Costo promedio" valor={a ? (a.costo_promedio === null ? "—" : plata(a.costo_promedio)) : null} detalle={a && corto(comparar(a.costo_promedio, pa?.costo_promedio, plata, vs))} />
+            <KpiCel titulo="Puntualidad" valor={a ? (punt === null ? "—" : `${punt} %`) : null} detalle={a && corto(comparar(punt, pa ? puntualidadPct(pa.puntualidad) : null, (v) => `${v} %`, vs, "pp"))} subeBien />
+            <KpiCel
+              titulo="Duración promedio"
+              valor={a ? duracion(a.duracion_promedio_min) : null}
+              detalle={a && (pa && !ant ? "Comparando…" : corto(comparar(a.duracion_promedio_min, ant?.duracion_promedio_min, duracion, vs)))}
+              neutro
+            />
+          </div>
+
+          {hayGrafico && (
+            <section className="cel-tarjeta cel-an__graf">
+              <h2 className="fl-titulo cel-an__graf-tit">{vistas.find((v) => v.id === vista)?.label}</h2>
+              <Chips>
+                {vistas.map((v) => (
+                  <Chip key={v.id} activo={v.id === vista} onClick={() => setVista(v.id)}>
+                    {v.label}
+                  </Chip>
+                ))}
+              </Chips>
+              <p className="cel-an__intro">{introDe(vista, P.agrupar)} Tocá una barra.</p>
+              {a ? (
+                <Grafico vista={vista} evolucion={a.evolucion} anterior={ant?.evolucion ?? null} agrupar={P.agrupar} rango={rango} ejeX={P.ejeX} hoy={hoy} />
+              ) : (
+                <Esqueleto alto={220} style={{ margin: "12px 0" }} />
+              )}
+              <ul className="an__notas cel-an__notas">
+                {notasDe(vista, P.agrupar, pa !== null).map((n) => (
+                  <li key={n.texto}>
+                    <span className={`an__marca an__marca--${n.marca}`} aria-hidden="true" />
+                    {n.texto}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <Grupo titulo="Viajes destacados">
+            {(["caro", "barato"] as const).map((k) => {
+              const e = k === "caro" ? a?.flete_mas_caro : a?.flete_mas_barato;
+              const tit = k === "caro" ? "El más caro" : "El más barato";
+              if (!a) return <Fila key={k} titulo={tit} sub={<Esqueleto ancho="70%" />} />;
+              return (
+                <Fila
+                  key={k}
+                  titulo={e ? `${tit} · ${plata(e.monto)}` : tit}
+                  sub={
+                    e
+                      ? `${e.origen && e.destino ? `${e.origen} → ${e.destino} · ` : ""}${fechaViaje(e.fecha)}`
+                      : "Todavía no hay viajes terminados"
+                  }
+                  href={e?.id_viaje ? `/viajes/${e.id_viaje}` : undefined}
+                />
+              );
+            })}
+          </Grupo>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -266,6 +400,24 @@ function Extremo({ titulo, e, cargando }: { titulo: string; e: ViajeExtremo | nu
           </span>
         </>
       )}
+    </div>
+  );
+}
+
+/** Verde si el cambio es bueno, rojo si es malo. `subeBien`: más es mejor (terminados, puntualidad). */
+function tono(texto: string, subeBien: boolean): string {
+  if (texto.startsWith("↑")) return subeBien ? "is-bien" : "is-mal";
+  if (texto.startsWith("↓")) return subeBien ? "is-mal" : "is-bien";
+  return "is-igual";
+}
+
+/** Indicador del celu: tarjeta en una grilla de 2. */
+function KpiCel({ titulo, valor, detalle, neutro, subeBien = false }: { titulo: string; valor: string | null; detalle: string | null | undefined | false; neutro?: boolean; subeBien?: boolean }) {
+  return (
+    <div className="cel-tarjeta cel-an__kpi">
+      <span className="cel-an__kpi-tit">{titulo}</span>
+      {valor === null ? <Esqueleto ancho="80%" alto={24} /> : <strong className="cel-an__kpi-valor">{valor}</strong>}
+      {detalle ? <span className={`cel-an__kpi-det ${neutro ? "is-igual" : tono(detalle, subeBien)}`}>{detalle}</span> : <Esqueleto ancho="70%" />}
     </div>
   );
 }

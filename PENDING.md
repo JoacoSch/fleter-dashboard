@@ -8,8 +8,10 @@ updated: 2026-12-15
 
 ## Now
 - [ ] Probar "Continuar con Google" y el registro en fleter.com.ar después del redeploy del 15-12 (el bundle ya trae popupRedirectResolver) !high
-- [ ] Revisar y mergear el PR del rediseño de la PyME (rama `rediseno-pyme`) y probarlo contra staging !high
+- [ ] Probar el rediseño de la PyME (compu y celu) contra el backend real: se desplegó a producción el 15-12 sin probarlo contra staging !high
   docs/CAMBIOS-REDISENO-12-2026.md → "Qué falta probar contra staging" (borrar cuenta crea y borra cuentas: pedir permiso)
+- [ ] Probar la versión de celular en un teléfono real (iOS Safari y Android Chrome): teclado, safe areas, hojas de abajo !high
+- [ ] Viajes, Series, Facturación y el detalle del viaje no tienen versión de celu en el diseño: se ven con su diseño viejo a una columna !low
 - [ ] Probar el registro nuevo contra staging (mail, Google, 409 de DNI y `/completar-registro`): crea cuentas, pedir permiso !high
   docs/CAMBIOS-REGISTRO-14-12.md
 - [ ] Verificar contra staging el pedido del 20-10, el Precio v2 y la Tarea 5 (crea cuentas sim+…@fleter.test: pedir permiso) !high
@@ -37,6 +39,7 @@ updated: 2026-12-15
 - [ ] Licencia opcional: espera a que el backend prenda LICENCIA_OPCIONAL (docs/PEDIDO-BACKEND-20-10.md)
 
 ## Done
+- [x] Rediseño de la PyME mergeado en main (rama `rediseno-pyme`) y versión de celular de las 10 pantallas del paquete de diseño (15-12); docs/CAMBIOS-REDISENO-12-2026.md → "Versión de celular"
 - [x] Redeploy a producción con el fix de Google (15-12, main 4f41435, fleter-kuk1fbony); .next-vfy-* excluido del deploy en .vercelignore
 - [x] Google en producción roto otra vez (15-12): el deploy de cb4aa68 salió sin el fix de popupRedirectResolver (estaba sólo en local); rebase sobre origin/main
 - [x] Registro con Google ya no espera endpoint nuevo: el front usa registro-cliente con token y /completar-registro (docs/CAMBIOS-REGISTRO-14-12.md)

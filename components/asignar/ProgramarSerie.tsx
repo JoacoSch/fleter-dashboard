@@ -17,6 +17,10 @@ import { DIAS, describirRecurrencia, fechasDeSerie, fmtFechaCorta, hoyAR, sumarD
 import type { Chofer, EstimacionPrecio, Lugar, SerieCreada, SerieNueva } from "@/lib/types-pyme";
 import { declarados, estadoVacio, NOMBRE_PASO, notasListas, PASOS, paradaDeLugar, pasoListo, resumenCarga, type EstadoAsignar, type Paso, type Vista } from "./estado";
 import MapaAsignar from "./MapaAsignar";
+import { PasosCelular } from "./AsignarCelular";
+import { useRouter } from "next/navigation";
+import { useCelular } from "@/hooks/useCelular";
+import { Fila, Grupo } from "@/components/celular/Lista";
 import { HoraPicker, PasoCarga, PasoChofer, PasoNotas, PasoRecorrido, PasoServicio } from "./Pasos";
 
 const ANTICIPACION = Number(process.env.NEXT_PUBLIC_ANTICIPACION_MINIMA_MINUTOS ?? 0) || 0;
@@ -33,6 +37,17 @@ const NOMBRE: Record<Paso, string> = { ...NOMBRE_PASO, cuando: "Días y hora" };
 const MOTIVO_SALTEADA: Record<string, string> = { PASADA: "ya pasó", SIN_ANTICIPACION: "sin la anticipación mínima" };
 const DIAS_CORTOS = ["L", "M", "M", "J", "V", "S", "D"];
 const INICIAL_DIA = ["D", "L", "M", "M", "J", "V", "S"];
+
+const PASOS_CEL = ["recorrido", "servicio", "chofer", "cuando", "detalles"] as const;
+type PasoCel = (typeof PASOS_CEL)[number] | "revisar";
+const PREGUNTA_CEL: Record<PasoCel, string> = {
+  recorrido: "¿De dónde a dónde?",
+  servicio: "¿Qué vehículo?",
+  chofer: "¿Quién lo lleva?",
+  cuando: "¿Qué días y a qué hora?",
+  detalles: "Detalles para el chofer",
+  revisar: "Revisá la serie",
+};
 
 interface Resultado {
   creadas: SerieCreada[];
@@ -56,6 +71,9 @@ export default function ProgramarSerie({ orgId, facturaAPorDefecto, suspendida }
   const [creando, setCreando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Resultado | null>(null);
+  const router = useRouter();
+  const celular = useCelular();
+  const [pasoCel, setPasoCel] = useState<PasoCel>("recorrido");
 
   useEffect(() => {
     apiPyme
@@ -186,7 +204,7 @@ export default function ProgramarSerie({ orgId, facturaAPorDefecto, suspendida }
     }
   }
 
-  if (resultado) return <SerieHecha resultado={resultado} onOtra={() => { setResultado(null); setE(estadoVacio(e.facturaA)); setRep({ tipo: "semana", dias: [] }); setVista("chofer"); setAbierta(0); }} />;
+  if (resultado) return <SerieHecha resultado={resultado} onOtra={() => { setResultado(null); setE(estadoVacio(e.facturaA)); setRep({ tipo: "semana", dias: [] }); setVista("chofer"); setPasoCel("recorrido"); setAbierta(0); }} />;
 
   const anterior: Paso = vista === "notas" ? "carga" : PASOS[Math.max(0, PASOS.indexOf(vista) - 1)];
   const faltan = [...PASOS.filter((p) => !listo(p)).map((p) => NOMBRE[p]), ...(notasOk ? [] : ["Para qué es e indicaciones"])];
@@ -206,42 +224,7 @@ export default function ProgramarSerie({ orgId, facturaAPorDefecto, suspendida }
       ? `${e.servicio === "EQUIPO" ? "Equipo" : e.servicio === "CAMION" ? "Camión" : "Liviano"} · ${e.ayudantes === 0 ? "sin ayudante" : e.ayudantes === 1 ? "1 ayudante" : `${e.ayudantes} ayudantes`}`
       : "";
   const tira = Array.from({ length: VENTANA_MAX_DIAS + 1 }, (_, i) => sumarDias(hoy, i));
-
-  return (
-    <div className="fl fl-pantalla as as--serie">
-      <div className="as__izq">
-        <div className="as__cabeza">
-          <h1 className="fl-titulo as__titulo">Programar una serie</h1>
-        </div>
-        {suspendida && <Aviso tipo="warn">Tu PyME está suspendida: no podés programar series hasta regularizar el plan.</Aviso>}
-        {errorCarga && <Aviso>{errorCarga}</Aviso>}
-
-        <section className="as-tarjeta fl-tarjeta" aria-live="polite">
-          <ol className="as-linea-pasos">
-            {PASOS.map((p, i) => {
-              const ok = listo(p);
-              const actual = vista === p;
-              return (
-                <li key={p} className={`${ok ? "is-listo" : ""}${actual ? " is-actual" : ""}`}>
-                  <button type="button" onClick={() => setVista(p)} aria-current={actual ? "step" : undefined}>
-                    <span className="as-linea-pasos__n">{ok && !actual ? <Check size={14} /> : i + 1}</span>
-                    <span className="as-linea-pasos__txt">{NOMBRE[p]}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-          <div className="as-tarjeta__fila">
-            <h2 className="as-tarjeta__preg">{PREGUNTA[vista]}</h2>
-            {vista !== "chofer" && (
-              <button type="button" className="as-tarjeta__ant" onClick={() => setVista(anterior)}>
-                ← Anterior
-              </button>
-            )}
-          </div>
-          <div className="as-tarjeta__cuerpo fl-desliza" key={vista}>
-            {vista === "chofer" && <PasoChofer choferes={choferes} elegido={e.chofer} onElegir={(id) => cambiar({ chofer: id }, "chofer")} />}
-            {vista === "cuando" && (
+  const pasoCuando = (
               <div className="as-cuando">
                 <Capsula
                   etiqueta="Cómo se repite"
@@ -300,7 +283,182 @@ export default function ProgramarSerie({ orgId, facturaAPorDefecto, suspendida }
                   onMinuto={(m) => cambiar({ minuto: m }, "cuando")}
                 />
               </div>
+  );
+  const tiraDias = (
+          <div className="as-tira">
+            <div className="as-tira__cabeza">
+              <span className="fl-etiqueta">Los próximos 30 días</span>
+              {fechas.length > 0 && <span className="as-tira__n">{fechas.length} {fechas.length === 1 ? "viaje" : "viajes"}</span>}
+            </div>
+            <div className="as-tira__dias" aria-hidden="true">
+              {tira.map((f) => {
+                const [y, m, d] = f.split("-").map(Number);
+                const dow = new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay();
+                return (
+                  <span key={f} className={`as-tira__dia${conViaje.has(f) ? " is-on" : ""}`}>
+                    <small>{INICIAL_DIA[dow]}</small>
+                    {d}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+  );
+  const recorridoTxt = e.paradas.filter((p) => p.lat != null).map((p) => p.nombreLugar ?? p.direccion).join(" → ");
+
+  if (celular) {
+    const listoCel = (p: PasoCel): boolean => (p === "revisar" ? completo : p === "detalles" ? notasOk : listo(p));
+    const iCel = pasoCel === "revisar" ? -1 : PASOS_CEL.indexOf(pasoCel);
+    const seguir = () => {
+      if (pasoCel === "detalles" && !e.cargaVista) setE({ ...e, cargaVista: true });
+      setPasoCel(PASOS_CEL.slice(iCel + 1).find((p) => !listoCel(p)) ?? "revisar");
+    };
+    return (
+      <PasosCelular
+        titulo="Programar una serie"
+        onSalir={() => router.back()}
+        mapa={<MapaAsignar paradas={e.paradas} lugares={lugares} estimado={precio?.estimado} enRecorrido={pasoCel === "recorrido"} onLugar={lugarDelMapa} />}
+        n={pasoCel === "revisar" ? null : iCel + 1}
+        total={PASOS_CEL.length}
+        pregunta={PREGUNTA_CEL[pasoCel]}
+        onAnterior={pasoCel === "revisar" ? () => setPasoCel("detalles") : iCel > 0 ? () => setPasoCel(PASOS_CEL[iCel - 1]) : undefined}
+        claveCuerpo={pasoCel}
+        arriba={
+          <>
+            {suspendida && <Aviso tipo="warn">Tu PyME está suspendida: no podés programar series hasta regularizar el plan.</Aviso>}
+            {errorCarga && <Aviso>{errorCarga}</Aviso>}
+          </>
+        }
+        pie={
+          pasoCel === "revisar" ? (
+            <button type="button" className="fl-btn fl-btn--principal" disabled={!completo || creando || suspendida} onClick={crear}>
+              {creando ? "Creando…" : `Crear la serie${fechas.length ? ` · ${fechas.length} ${fechas.length === 1 ? "viaje" : "viajes"}` : ""}`}
+            </button>
+          ) : (
+            <button type="button" className="fl-btn fl-btn--principal" disabled={!listoCel(pasoCel)} onClick={seguir}>
+              Seguir
+            </button>
+          )
+        }
+      >
+        {pasoCel === "recorrido" && (
+          <PasoRecorrido paradas={e.paradas} lugares={lugares} abierta={abierta} setAbierta={setAbierta} bloqueado={suspendida} onCambiar={(ps) => cambiar({ paradas: ps })} />
+        )}
+        {pasoCel === "servicio" && (
+          <PasoServicio
+            servicio={e.servicio}
+            ayudantes={e.ayudantes}
+            escalera={hayEscalera(e.paradas)}
+            onServicio={(sv) => {
+              const ay = sv === "EQUIPO" ? 2 : e.ayudantes === 2 ? null : e.ayudantes;
+              cambiar({ servicio: sv, ayudantes: hayEscalera(e.paradas) && ay === 0 ? null : ay });
+            }}
+            onAyudantes={(n) => cambiar({ ayudantes: n })}
+          />
+        )}
+        {pasoCel === "chofer" && <PasoChofer choferes={choferes} elegido={e.chofer} onElegir={(id) => cambiar({ chofer: id })} />}
+        {pasoCel === "cuando" && pasoCuando}
+        {pasoCel === "detalles" && (
+          <>
+            <PasoNotas motivo={e.motivo} indicaciones={e.indicaciones} largoDescripcion={armarDescripcion(e.queEs, e.indicaciones).length} onCambiar={(c) => cambiar(c)} />
+            <PasoCarga
+              queEs={e.queEs}
+              bultos={e.bultos}
+              peso={e.peso}
+              pesoOtro={e.pesoOtro}
+              cuidados={e.cuidados}
+              onCambiar={(c) => cambiar(c)}
+              onCuidados={(c) => cambiar({ cuidados: c, cargaVista: true })}
+              onSaltear={() => cambiar({ cargaVista: true })}
+            />
+          </>
+        )}
+        {pasoCel === "revisar" && (
+          <>
+            <Grupo>
+              <Fila titulo="Se repite" sub={seRepite || "—"} onClick={() => setPasoCel("cuando")} />
+              <Fila titulo="Recorrido" sub={recorridoTxt || "—"} onClick={() => setPasoCel("recorrido")} />
+              <Fila titulo="Vehículo" sub={servicioTxt || "—"} onClick={() => setPasoCel("servicio")} />
+              <Fila titulo="Chofer" sub={chofer ? `${chofer.nombre} ${chofer.apellido}` : "—"} onClick={() => setPasoCel("chofer")} />
+              <Fila titulo="Detalles" sub={[e.motivo.trim(), resumenCarga(e)].filter(Boolean).join(" · ") || "—"} onClick={() => setPasoCel("detalles")} />
+            </Grupo>
+            <div className="cel-tarjeta cel-as__tira">{tiraDias}</div>
+            <div className="cel-tarjeta cel-as__precio">
+              <span className="cel-as__precio-etq">
+                Precio estimado por viaje
+                <Info>Lo calcula Fleter con el recorrido, el horario del primer viaje y el servicio. Cada viaje de la serie tiene su propio precio.</Info>
+              </span>
+              {cotizando ? (
+                <span className="fl-esq" style={{ width: 160, height: 34 }} />
+              ) : precio ? (
+                <>
+                  <strong className="cel-as__precio-total">{plata(precio.total)}</strong>
+                  <span className="cel-as__precio-rango">
+                    Entre {plata(precio.bajo)} y {plata(precio.alto)}
+                  </span>
+                </>
+              ) : (
+                <span className="as-precio__vacio">{vigente?.error ?? "Completá chofer, días, recorrido y servicio."}</span>
+              )}
+            </div>
+            <Grupo>
+              <Fila
+                titulo={
+                  <span className="as-etq">
+                    Factura A <Info>Si la necesitás, el precio incluye el IVA discriminado.</Info>
+                  </span>
+                }
+                derecha={<Interruptor activo={e.facturaA} etiqueta="Factura A" onCambiar={(v) => cambiar({ facturaA: v })} />}
+              />
+            </Grupo>
+            {!completo && !suspendida && <p className="as-falta">Falta: {[...faltan, ...(rep.dias.length && !fechas.length ? ["días con viajes"] : [])].join(", ")}.</p>}
+            {creando && rep.tipo === "mes" && rep.dias.length > 1 && <p className="as-falta">Creamos una serie por cada día del mes: puede tardar unos segundos.</p>}
+            {error && (
+              <p className="fl-error" role="alert">
+                {error}
+              </p>
             )}
+          </>
+        )}
+      </PasosCelular>
+    );
+  }
+
+  return (
+    <div className="fl fl-pantalla as as--serie">
+      <div className="as__izq">
+        <div className="as__cabeza">
+          <h1 className="fl-titulo as__titulo">Programar una serie</h1>
+        </div>
+        {suspendida && <Aviso tipo="warn">Tu PyME está suspendida: no podés programar series hasta regularizar el plan.</Aviso>}
+        {errorCarga && <Aviso>{errorCarga}</Aviso>}
+
+        <section className="as-tarjeta fl-tarjeta" aria-live="polite">
+          <ol className="as-linea-pasos">
+            {PASOS.map((p, i) => {
+              const ok = listo(p);
+              const actual = vista === p;
+              return (
+                <li key={p} className={`${ok ? "is-listo" : ""}${actual ? " is-actual" : ""}`}>
+                  <button type="button" onClick={() => setVista(p)} aria-current={actual ? "step" : undefined}>
+                    <span className="as-linea-pasos__n">{ok && !actual ? <Check size={14} /> : i + 1}</span>
+                    <span className="as-linea-pasos__txt">{NOMBRE[p]}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="as-tarjeta__fila">
+            <h2 className="as-tarjeta__preg">{PREGUNTA[vista]}</h2>
+            {vista !== "chofer" && (
+              <button type="button" className="as-tarjeta__ant" onClick={() => setVista(anterior)}>
+                ← Anterior
+              </button>
+            )}
+          </div>
+          <div className="as-tarjeta__cuerpo fl-desliza" key={vista}>
+            {vista === "chofer" && <PasoChofer choferes={choferes} elegido={e.chofer} onElegir={(id) => cambiar({ chofer: id }, "chofer")} />}
+            {vista === "cuando" && pasoCuando}
             {vista === "recorrido" && (
               <PasoRecorrido paradas={e.paradas} lugares={lugares} abierta={abierta} setAbierta={setAbierta} bloqueado={suspendida} onCambiar={(ps, c) => cambiar({ paradas: ps }, c ? "recorrido" : undefined)} />
             )}
@@ -344,28 +502,11 @@ export default function ProgramarSerie({ orgId, facturaAPorDefecto, suspendida }
                 {fechas.length ? `${fechas.length} en 30 días, hasta el ${fmtFechaCorta(fechas[fechas.length - 1])}` : "—"}
               </span>
             </div>
-            {linea("recorrido", "Recorrido", e.paradas.filter((p) => p.lat != null).map((p) => p.nombreLugar ?? p.direccion).join(" → "))}
+            {linea("recorrido", "Recorrido", recorridoTxt)}
             {linea("servicio", "Servicio", servicioTxt)}
             {linea("carga", "Carga", resumenCarga(e), e.cargaVista ? "Sin datos" : "Opcional")}
           </div>
-          <div className="as-tira">
-            <div className="as-tira__cabeza">
-              <span className="fl-etiqueta">Los próximos 30 días</span>
-              {fechas.length > 0 && <span className="as-tira__n">{fechas.length} {fechas.length === 1 ? "viaje" : "viajes"}</span>}
-            </div>
-            <div className="as-tira__dias" aria-hidden="true">
-              {tira.map((f) => {
-                const [y, m, d] = f.split("-").map(Number);
-                const dow = new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay();
-                return (
-                  <span key={f} className={`as-tira__dia${conViaje.has(f) ? " is-on" : ""}`}>
-                    <small>{INICIAL_DIA[dow]}</small>
-                    {d}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
+          {tiraDias}
           <Corte />
           <div className="as-recibo__pie">
             <div className="as-precio">
