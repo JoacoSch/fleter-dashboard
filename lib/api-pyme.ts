@@ -1,5 +1,11 @@
 import { api } from "./api";
 import type {
+  Agrupar,
+  AnalyticsPyme,
+  HistorialPermisos,
+  Permiso,
+  PermisosActualizados,
+  VistaDesvinculacion,
   CanjeChofer,
   CanjeCliente,
   Chofer,
@@ -22,7 +28,6 @@ import type {
   Organizacion,
   OrganizacionDeChofer,
   ResultadoDesvinculacion,
-  RolOrganizacion,
   Serie,
   SerieCreada,
   SerieDetalle,
@@ -42,23 +47,44 @@ export const apiPyme = {
   ) =>
     api.put<Organizacion>(`/api/organizaciones/${id}`, b),
   miembros: (id: number) => api.get<Miembro[]>(`/api/organizaciones/${id}/miembros`),
-  cambiarRol: (id: number, idUsuario: number, rol: RolOrganizacion) =>
-    api.put<{ mensaje: string; id_usuario: number; rol: RolOrganizacion }>(
-      `/api/organizaciones/${id}/miembros/${idUsuario}/rol`,
-      { rol }
+  /** Reemplaza los permisos del miembro por la lista **completa** que se manda. Solo el dueño. */
+  editarPermisos: (id: number, idUsuario: number, permisos: Permiso[]) =>
+    api.put<PermisosActualizados>(`/api/organizaciones/${id}/miembros/${idUsuario}/permisos`, { permisos }),
+  /** Transfiere la propiedad a otro miembro activo. Solo el dueño; el front pide confirmación antes. */
+  transferir: (id: number, idUsuario: number) =>
+    api.post<{ mensaje: string; id_organizacion: number; id_dueno: number; dueno_anterior: number }>(
+      `/api/organizaciones/${id}/transferir`,
+      { id_usuario: idUsuario }
     ),
+  historialPermisos: (id: number, page = 1, limit = 20) =>
+    api.get<HistorialPermisos>(`/api/organizaciones/${id}/permisos/historial?page=${page}&limit=${limit}`),
+  /** Sin `desde`: "Todo" (desde la creación de la PyME). */
+  analytics: (id: number, q: { desde?: string; hasta?: string; agrupar?: Agrupar }) => {
+    const p = new URLSearchParams();
+    if (q.desde) p.set("desde", q.desde);
+    if (q.hasta) p.set("hasta", q.hasta);
+    if (q.agrupar) p.set("agrupar", q.agrupar);
+    return api.get<AnalyticsPyme>(`/api/organizaciones/${id}/analytics?${p.toString()}`);
+  },
   eliminarMiembro: (id: number, idUsuario: number) =>
     api.delete<{ mensaje: string; id_usuario: number }>(`/api/organizaciones/${id}/miembros/${idUsuario}`),
   salir: (id: number) =>
     api.post<{ mensaje: string; id_organizacion: number }>(`/api/organizaciones/${id}/salir`, {}),
   invitaciones: (id: number) => api.get<InvitacionPendiente[]>(`/api/organizaciones/${id}/invitaciones`),
-  crearInvitacion: (id: number, tipo: TipoInvitacion) =>
-    api.post<InvitacionCreada>(`/api/organizaciones/${id}/invitaciones`, { tipo }),
+  /** `permisos` solo en las de MIEMBRO (sin mandarlo: VER_VIAJES + ANALYTICS). */
+  crearInvitacion: (id: number, tipo: TipoInvitacion, permisos?: Permiso[]) =>
+    api.post<InvitacionCreada>(
+      `/api/organizaciones/${id}/invitaciones`,
+      tipo === "MIEMBRO" && permisos ? { tipo, permisos } : { tipo }
+    ),
   revocarInvitacion: (id: number, idInv: number) =>
     api.delete<{ mensaje: string; id_invitacion: number }>(`/api/organizaciones/${id}/invitaciones/${idInv}`),
   canjear: (codigo: string) =>
     api.post<CanjeCliente | CanjeChofer>("/api/invitaciones/canjear", { codigo }),
   choferes: (id: number) => api.get<Chofer[]>(`/api/organizaciones/${id}/choferes`),
+  /** Vista previa: qué se cancela y si hay un viaje en curso (con uno, desvincular da 409). */
+  vistaDesvinculacion: (id: number, idConductor: number) =>
+    api.get<VistaDesvinculacion>(`/api/organizaciones/${id}/choferes/${idConductor}/desvinculacion`),
   desvincularChofer: (id: number, idConductor: number) =>
     api.delete<ResultadoDesvinculacion & { id_conductor: number }>(
       `/api/organizaciones/${id}/choferes/${idConductor}`

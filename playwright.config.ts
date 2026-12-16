@@ -1,8 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // E2E sobre la app en modo MOCK (NEXT_PUBLIC_MOCK=true): no necesita backend
-// ni Firebase real. Ver lib/api.ts, hooks/useAuth.tsx y la API route
-// app/api/analytics/cliente/resumen (todas tienen rama MOCK).
+// ni Firebase real. Ver lib/api.ts, hooks/useAuth.tsx y lib/mocks-pyme.ts
+// (todos tienen rama MOCK).
 // Puerto propio de la suite: el 3000 lo suele ocupar otro proyecto.
 const E2E_PORT = Number(process.env.E2E_PORT ?? 3123);
 const E2E_URL = `http://localhost:${E2E_PORT}`;

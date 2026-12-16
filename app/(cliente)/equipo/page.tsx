@@ -1,349 +1,545 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import CodigoInvitacion from "@/components/CodigoInvitacion";
+import { Check, Plus } from "lucide-react";
+import Aviso from "@/components/Aviso";
+import Capsula from "@/components/ui/Capsula";
+import ConfirmarEnLinea from "@/components/ui/ConfirmarEnLinea";
+import Info from "@/components/ui/Info";
+import Interruptor from "@/components/ui/Interruptor";
+import Recibo, { Corte } from "@/components/ui/Recibo";
+import { iniciales } from "@/components/asignar/Pasos";
 import { useAuth } from "@/hooks/useAuth";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
-import { formatCuit } from "@/lib/pyme";
-import { fmtDate } from "@/lib/utils";
-import type {
-  InvitacionCreada,
-  InvitacionPendiente,
-  Miembro,
-  Organizacion,
-  TipoInvitacion,
-} from "@/lib/types-pyme";
-import Aviso from "@/components/Aviso";
-import Select from "@/components/Select";
+import { formatCuit, normalizarCuit } from "@/lib/pyme";
+import { alternarPermiso, NOMBRE, textoHistorial } from "@/lib/equipo";
+import { PERMISOS, type EntradaHistorial, type InvitacionCreada, type Miembro, type Organizacion, type Permiso } from "@/lib/types-pyme";
 
-const msg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+const AYUDA: Record<Permiso, string> = {
+  VER_VIAJES: "Ve los viajes, las series, los lugares y la facturación.",
+  GESTIONAR_VIAJES: "Asigna, edita y cancela viajes, y arma series y lugares. Incluye Ver viajes.",
+  ANALYTICS: "Ve el panel de Analytics con lo gastado y cómo vienen los viajes.",
+  CHOFERES: "Invita y desvincula choferes.",
+};
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const fechaCorta = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MESES[d.getMonth()]} ${d.getFullYear()}`;
+};
+const msg = (e: unknown, def: string) => (e instanceof Error ? e.message : def);
+
+type Pestana = "miembros" | "invitar" | "datos" | "historial";
 
 export default function EquipoPage() {
-  const router = useRouter();
-  const { refreshProfile } = useAuth();
-  const { id, esResponsable, loading: cargandoPerfil } = useOrganizacion();
+  const { profile, refreshProfile } = useAuth();
+  const { id, esDueno, puede, loading } = useOrganizacion();
+  const veDatos = esDueno || puede("GESTIONAR_VIAJES");
 
-  const [org, setOrg] = useState<Organizacion | null>(null);
-  const [miembros, setMiembros] = useState<Miembro[]>([]);
-  const [pendientes, setPendientes] = useState<InvitacionPendiente[]>([]);
+  const [pestana, setPestana] = useState<Pestana>("miembros");
+  const [miembros, setMiembros] = useState<Miembro[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [cargando, setCargando] = useState(true);
-
-  const [editando, setEditando] = useState(false);
-  const [draft, setDraft] = useState({ nombre: "", cuit: "", razon_social: "", direccion: "", factura_a: 0 });
-  const [guardando, setGuardando] = useState(false);
-
-  const [codigo, setCodigo] = useState<InvitacionCreada | null>(null);
-  const [generando, setGenerando] = useState<TipoInvitacion | null>(null);
-
-  const traer = useCallback(
-    (orgId: number) => Promise.all([apiPyme.organizacion(orgId), apiPyme.miembros(orgId), apiPyme.invitaciones(orgId)]),
-    []
-  );
-
-  const aplicar = useCallback(([o, m, i]: Awaited<ReturnType<typeof traer>>) => {
-    setOrg(o);
-    setMiembros(m);
-    setPendientes(i);
-    setError(null);
-    setCargando(false);
-  }, []);
-
-  const cargar = useCallback(async () => {
-    if (id == null) return;
-    try {
-      aplicar(await traer(id));
-    } catch (e) {
-      setError(msg(e, "No se pudo cargar el equipo"));
-      setCargando(false);
-    }
-  }, [id, traer, aplicar]);
+  const [version, setVersion] = useState(0);
+  const recargar = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
     if (id == null) return;
-    traer(id)
-      .then(aplicar)
-      .catch((e) => {
-        setError(msg(e, "No se pudo cargar el equipo"));
-        setCargando(false);
-      });
-  }, [id, traer, aplicar]);
+    let vivo = true;
+    apiPyme
+      .miembros(id)
+      .then((m) => vivo && setMiembros(m))
+      .catch((e) => vivo && setError(msg(e, "No se pudo cargar el equipo")));
+    return () => {
+      vivo = false;
+    };
+  }, [id, version]);
 
-  /** Ejecuta una acción de escritura y recarga; el error (p. ej. el 409 del último responsable) se muestra tal cual. */
-  async function accion(fn: () => Promise<unknown>, ok?: string) {
-    setAviso(null);
-    setError(null);
-    try {
-      await fn();
-      if (ok) setAviso(ok);
-      await cargar();
-    } catch (e) {
-      setError(msg(e, "No se pudo completar la acción"));
-    }
-  }
-
-  function empezarEdicion() {
-    if (!org) return;
-    setDraft({
-      nombre: org.nombre,
-      cuit: org.cuit,
-      razon_social: org.razon_social ?? "",
-      direccion: org.direccion ?? "",
-      factura_a: org.factura_a_por_defecto ? 1 : 0,
-    });
-    setEditando(true);
-  }
-
-  async function guardar(e: FormEvent) {
-    e.preventDefault();
-    if (id == null) return;
-    setGuardando(true);
-    setError(null);
-    try {
-      const actualizada = await apiPyme.editarOrganizacion(id, {
-        nombre: draft.nombre.trim(),
-        cuit: draft.cuit,
-        razon_social: draft.razon_social.trim() || null,
-        direccion: draft.direccion.trim() || null,
-        factura_a_por_defecto: draft.factura_a === 1,
-      });
-      setOrg(actualizada);
-      setEditando(false);
-      await refreshProfile();
-    } catch (err) {
-      setError(msg(err, "No se pudo guardar"));
-    } finally {
-      setGuardando(false);
-    }
-  }
-
-  async function generar(tipo: TipoInvitacion) {
-    if (id == null) return;
-    setGenerando(tipo);
-    setError(null);
-    try {
-      setCodigo(await apiPyme.crearInvitacion(id, tipo));
-      setPendientes(await apiPyme.invitaciones(id));
-    } catch (e) {
-      setError(msg(e, "No se pudo generar el código"));
-    } finally {
-      setGenerando(null);
-    }
-  }
-
-  async function salir() {
-    if (id == null) return;
-    if (!window.confirm("¿Salir de la PyME? Vas a perder el acceso hasta que te pasen un código nuevo.")) return;
-    try {
-      await apiPyme.salir(id);
-      await refreshProfile();
-      router.replace("/onboarding");
-      router.refresh();
-    } catch (e) {
-      setError(msg(e, "No se pudo salir de la PyME"));
-    }
-  }
-
-  if (cargandoPerfil || cargando) {
-    return (
-      <div className="page-wide">
-        <div className="card perfil-stack">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="skeleton" style={{ height: 36 }} />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const items = [
+    { id: "miembros", label: "Miembros", extra: miembros ? <span className="ch__n">{miembros.length}</span> : undefined },
+    ...(esDueno ? [{ id: "invitar", label: "Invitar" }] : []),
+    ...(veDatos ? [{ id: "datos", label: "Datos de la PyME" }] : []),
+    ...(esDueno ? [{ id: "historial", label: "Historial" }] : []),
+  ];
 
   return (
-    <div className="page-wide">
-      <div className="section-header section-header--top">
-        <div>
-          <h2>Equipo</h2>
-          <p>Tu PyME, sus miembros y los códigos para sumar gente.</p>
-        </div>
-      </div>
-
-      {error && <Aviso>{error}</Aviso>}
-      {aviso && <p className="note mb-18">{aviso}</p>}
-
-      {/* Datos e invitaciones lado a lado; los miembros (tabla) a todo el ancho. */}
-      <div className="equipo-grid">
-        {org && (
-          <div className="card">
-            <div className="card-head">
-              <p className="metric__label card-section-label">Datos de la PyME</p>
-              {esResponsable && !editando && (
-                <button type="button" className="btn btn--sm" onClick={empezarEdicion}>
-                  Editar
-                </button>
-              )}
-            </div>
-            {editando ? (
-              <form onSubmit={guardar}>
-                <div className="perfil-grid perfil-grid--edit">
-                  <div className="field">
-                    <label className="metric__label" htmlFor="o-nombre">Nombre</label>
-                    <input id="o-nombre" className="input" value={draft.nombre} required onChange={(e) => setDraft((d) => ({ ...d, nombre: e.target.value }))} />
-                  </div>
-                  <div className="field">
-                    <label className="metric__label" htmlFor="o-cuit">CUIT</label>
-                    <input id="o-cuit" className="input" inputMode="numeric" value={draft.cuit} required onChange={(e) => setDraft((d) => ({ ...d, cuit: e.target.value }))} />
-                  </div>
-                  <div className="field">
-                    <label className="metric__label" htmlFor="o-rs">Razón social</label>
-                    <input id="o-rs" className="input" value={draft.razon_social} onChange={(e) => setDraft((d) => ({ ...d, razon_social: e.target.value }))} />
-                  </div>
-                  <div className="field">
-                    <label className="metric__label" htmlFor="o-dir">Dirección</label>
-                    <input id="o-dir" className="input" value={draft.direccion} onChange={(e) => setDraft((d) => ({ ...d, direccion: e.target.value }))} />
-                  </div>
-                  <div className="field">
-                    <label className="metric__label" htmlFor="o-factura">Factura por defecto</label>
-                    <Select
-                      id="o-factura"
-                      value={draft.factura_a}
-                      onChange={(n) => setDraft((d) => ({ ...d, factura_a: n }))}
-                      opciones={[
-                        { value: 0, label: "Sin factura A" },
-                        { value: 1, label: "Con factura A", detalle: "+ IVA 21 %" },
-                      ]}
-                    />
-                  </div>
-                </div>
-                <div className="cluster" style={{ marginTop: 16 }}>
-                  <button type="submit" className="btn btn--primary" disabled={guardando}>
-                    {guardando ? "Guardando..." : "Guardar cambios"}
-                  </button>
-                  <button type="button" className="btn btn--ghost" disabled={guardando} onClick={() => setEditando(false)}>
-                    Cancelar
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="perfil-grid">
-                <Dato label="Nombre" value={org.nombre} />
-                <Dato label="CUIT" value={formatCuit(org.cuit)} />
-                <Dato label="Razón social" value={org.razon_social} />
-                <Dato label="Dirección" value={org.direccion} />
-                <Dato label="Factura por defecto" value={org.factura_a_por_defecto ? "Con factura A" : "Sin factura A"} />
-              </div>
-            )}
-            {org.estado === "SUSPENDIDA" && (
-              <Aviso tipo="warn">
-                La PyME está suspendida: no se pueden crear ni editar viajes.
-              </Aviso>
-            )}
-          </div>
+    <div className="fl fl-pantalla">
+      <div className="fl-pagina eq">
+        <header className="eq__cabeza">
+          <h1 className="fl-titulo">Equipo</h1>
+          <p className="fl-sub">Tu PyME, quiénes la usan y qué puede hacer cada uno. Solo el dueño da y saca permisos.</p>
+        </header>
+        {items.length > 1 && (
+          <Capsula etiqueta="Secciones del equipo" items={items} activo={pestana} onElegir={(p) => setPestana(p as Pestana)} ancho={150} className="eq__capsula" />
         )}
+        {error && <Aviso>{error}</Aviso>}
 
-        <div className="card">
-          <p className="metric__label card-section-label">Invitaciones</p>
-          <p className="note mb-18">
-            Cada código sirve una sola vez, vence a las 72 horas y se muestra únicamente al generarlo.
-          </p>
-          <div className="cluster" style={{ marginBottom: 16 }}>
-            <button type="button" className="btn btn--primary" disabled={generando !== null} onClick={() => generar("CHOFER")}>
-              {generando === "CHOFER" ? "Generando..." : "Código para un chofer"}
-            </button>
-            {esResponsable && (
-              <button type="button" className="btn" disabled={generando !== null} onClick={() => generar("MIEMBRO")}>
-                {generando === "MIEMBRO" ? "Generando..." : "Código para un miembro"}
-              </button>
-            )}
-          </div>
-
-          {codigo && <div style={{ marginBottom: 16 }}><CodigoInvitacion invitacion={codigo} onCerrar={() => setCodigo(null)} /></div>}
-
-          {pendientes.length === 0 ? (
-            <p className="empty empty--sm">No hay invitaciones pendientes.</p>
-          ) : (
-            <div className="admin-table">
-              {pendientes.map((p) => (
-                <div key={p.id_invitacion} className="admin-table__row" style={{ gridTemplateColumns: "0.8fr 1.4fr 1fr 0.8fr" }}>
-                  <span className="admin-table__strong">{p.tipo === "CHOFER" ? "Chofer" : "Miembro"}</span>
-                  <span className="admin-table__muted">Creada por {p.creada_por.nombre} {p.creada_por.apellido}</span>
-                  <span className="admin-table__muted">Vence {fmtDate(p.fecha_vencimiento)}</span>
-                  <span className="cluster cluster--end">
-                    {(esResponsable || p.tipo === "CHOFER") && (
-                      <button
-                        type="button"
-                        className="btn btn--sm btn--danger"
-                        onClick={() => accion(() => apiPyme.revocarInvitacion(id!, p.id_invitacion), "Invitación revocada")}
-                      >
-                        Revocar
-                      </button>
-                    )}
-                  </span>
+        {id != null && !loading && (
+          <>
+            {pestana === "miembros" &&
+              (miembros === null ? (
+                <div className="eq__grilla">
+                  {[0, 1, 2, 3].map((i) => (
+                    <span key={i} className="fl-esq" style={{ height: 190, borderRadius: 20 }} />
+                  ))}
+                </div>
+              ) : (
+                <div className="eq__grilla">
+                  {[...miembros].sort((a, b) => Number(!!b.es_dueno) - Number(!!a.es_dueno)).map((m) => (
+                    <TarjetaMiembro
+                      key={m.id_usuario}
+                      orgId={id}
+                      m={m}
+                      soyYo={m.id_usuario === profile?.id_usuario}
+                      soyDueno={esDueno}
+                      unicoMiembro={miembros.length === 1}
+                      onCambio={(m2) => setMiembros((ms) => (ms ?? []).map((x) => (x.id_usuario === m2.id_usuario ? m2 : x)))}
+                      onRecargar={async () => {
+                        recargar();
+                        await refreshProfile();
+                      }}
+                    />
+                  ))}
                 </div>
               ))}
-            </div>
-          )}
-        </div>
-        <div className="card equipo-grid__ancho">
-          <p className="metric__label card-section-label">Miembros</p>
-          <div className="admin-table">
-            <div className="admin-table__row admin-table__row--head" style={{ gridTemplateColumns: "1.4fr 1.6fr 0.9fr 1.4fr" }}>
-              <span>Nombre</span>
-              <span>Email</span>
-              <span>Rol</span>
-              <span />
-            </div>
-            {miembros.map((m) => (
-              <div key={m.id_usuario} className="admin-table__row" style={{ gridTemplateColumns: "1.4fr 1.6fr 0.9fr 1.4fr" }}>
-                <span className="admin-table__strong">{m.nombre} {m.apellido}</span>
-                <span className="admin-table__muted">{m.email}</span>
-                <span>{m.rol === "RESPONSABLE" ? "Responsable" : "Miembro"}</span>
-                <span className="cluster cluster--end">
-                  {esResponsable && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn--sm"
-                        onClick={() =>
-                          accion(() => apiPyme.cambiarRol(id!, m.id_usuario, m.rol === "RESPONSABLE" ? "MIEMBRO" : "RESPONSABLE"))
-                        }
-                      >
-                        {m.rol === "RESPONSABLE" ? "Degradar" : "Promover"}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--sm btn--danger"
-                        onClick={() => {
-                          if (window.confirm(`¿Eliminar a ${m.nombre} ${m.apellido} de la PyME?`)) {
-                            void accion(() => apiPyme.eliminarMiembro(id!, m.id_usuario), "Miembro eliminado");
-                          }
-                        }}
-                      >
-                        Eliminar
-                      </button>
-                    </>
-                  )}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div style={{ marginTop: 16 }}>
-            <button type="button" className="btn btn--sm btn--danger" onClick={salir}>
-              Salir de la PyME
-            </button>
-          </div>
-        </div>
-
+            {pestana === "invitar" && esDueno && <Invitar orgId={id} />}
+            {pestana === "datos" && veDatos && <DatosPyme orgId={id} edita={esDueno} onGuardado={refreshProfile} />}
+            {pestana === "historial" && esDueno && <Historial orgId={id} />}
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-function Dato({ label, value }: { label: string; value: string | null | undefined }) {
+function TarjetaMiembro({
+  orgId,
+  m,
+  soyYo,
+  soyDueno,
+  unicoMiembro,
+  onCambio,
+  onRecargar,
+}: {
+  orgId: number;
+  m: Miembro;
+  soyYo: boolean;
+  soyDueno: boolean;
+  unicoMiembro: boolean;
+  onCambio: (m: Miembro) => void;
+  onRecargar: () => Promise<void>;
+}) {
+  const router = useRouter();
+  const { refreshProfile } = useAuth();
+  const [confirmar, setConfirmar] = useState<"transferir" | "sacar" | "salir" | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const dueno = m.es_dueno ?? m.rol === "RESPONSABLE";
+  const elegidos = m.permisos ?? [];
+  const efectivos = m.permisos_efectivos ?? elegidos;
+  const editable = soyDueno && !dueno;
+  const contacto = [m.email, m.telefono].filter(Boolean).join(" · ");
+
+  async function permiso(p: Permiso) {
+    const nuevos = alternarPermiso(elegidos, p);
+    const antes = m;
+    onCambio({ ...m, permisos: nuevos, permisos_efectivos: nuevos });
+    setError(null);
+    try {
+      const r = await apiPyme.editarPermisos(orgId, m.id_usuario, nuevos);
+      onCambio({ ...m, permisos: r.permisos, permisos_efectivos: r.permisos_efectivos });
+    } catch (e) {
+      onCambio(antes);
+      setError(msg(e, "No se pudieron cambiar los permisos"));
+    }
+  }
+
+  async function hacer() {
+    setOcupado(true);
+    setError(null);
+    try {
+      if (confirmar === "transferir") await apiPyme.transferir(orgId, m.id_usuario);
+      if (confirmar === "sacar") await apiPyme.eliminarMiembro(orgId, m.id_usuario);
+      if (confirmar === "salir") {
+        await apiPyme.salir(orgId);
+        await refreshProfile();
+        router.replace("/onboarding");
+        return;
+      }
+      setConfirmar(null);
+      await onRecargar();
+    } catch (e) {
+      setError(msg(e, "No se pudo completar"));
+      setConfirmar(null);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   return (
-    <div className="perfil-row">
-      <p className="perfil-row__label">{label}</p>
-      <p className={`perfil-row__value${value ? "" : " perfil-row__value--empty"}`}>{value || "—"}</p>
+    <article className={`eq-tarjeta fl-tarjeta${soyYo ? " is-yo" : ""}`}>
+      <div className="eq-tarjeta__cabeza">
+        <span className="ch-av ch-av--medio">{iniciales(m.nombre, m.apellido)}</span>
+        <div className="eq-tarjeta__nombre">
+          <strong>
+            {m.nombre} {m.apellido}
+            {soyYo && <span className="eq-vos"> (vos)</span>}
+          </strong>
+          {contacto && <small>{contacto}</small>}
+        </div>
+        {dueno ? (
+          <span className="fl-insignia fl-insignia--naranja">Dueño</span>
+        ) : (
+          <span className="fl-insignia">{efectivos.length === 0 ? "Sin permisos" : `${efectivos.length} ${efectivos.length === 1 ? "permiso" : "permisos"}`}</span>
+        )}
+      </div>
+
+      {dueno ? (
+        <p className="eq-tarjeta__texto">Tiene todos los permisos y es el único que invita, saca gente y cambia permisos.</p>
+      ) : (
+        <div className="eq-permisos" role="group" aria-label={`Permisos de ${m.nombre}`}>
+          {PERMISOS.map((p) => {
+            const on = efectivos.includes(p);
+            return (
+              <button key={p} type="button" className="eq-permiso" aria-pressed={on} disabled={!editable} onClick={() => permiso(p)}>
+                {on ? <Check size={13} strokeWidth={3} /> : <Plus size={13} strokeWidth={3} />}
+                {NOMBRE[p]}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {error && <p className="fl-error">{error}</p>}
+
+      <div className="eq-tarjeta__pie">
+        {confirmar ? (
+          <ConfirmarEnLinea
+            titulo={
+              confirmar === "transferir"
+                ? `¿Transferir la PyME a ${m.nombre}?`
+                : confirmar === "sacar"
+                  ? `¿Sacar a ${m.nombre} de la PyME?`
+                  : "¿Salir de la PyME?"
+            }
+            confirmar={confirmar === "transferir" ? "Sí, transferir" : confirmar === "sacar" ? "Sí, sacar" : "Sí, salir"}
+            ocupado={ocupado}
+            onConfirmar={hacer}
+            onCancelar={() => setConfirmar(null)}
+          >
+            <span className="eq-conf">
+              {confirmar === "transferir"
+                ? `${m.nombre} pasa a ser el dueño y vos quedás como miembro con todos los permisos. Solo ${m.nombre} va a poder devolvértela.`
+                : confirmar === "sacar"
+                  ? "Pierde el acceso a la PyME. Para volver necesita un código nuevo."
+                  : "Vas a perder el acceso hasta que te pasen un código nuevo."}
+            </span>
+          </ConfirmarEnLinea>
+        ) : (
+          <>
+            <span className="eq-desde">Desde el {fechaCorta(m.fecha_alta)}</span>
+            <span className="eq-acciones">
+              {editable && (
+                <>
+                  <button type="button" className="fl-btn fl-btn--peligro-texto" onClick={() => setConfirmar("transferir")}>
+                    Transferir la PyME
+                  </button>
+                  <button type="button" className="fl-btn fl-btn--peligro-texto" onClick={() => setConfirmar("sacar")}>
+                    Sacar de la PyME
+                  </button>
+                </>
+              )}
+              {soyYo &&
+                (dueno ? (
+                  <span className="ch-ficha__des">
+                    <button type="button" className="fl-btn fl-btn--peligro-borde fl-btn--chico" disabled>
+                      Salir de la PyME
+                    </button>
+                    <Info>{unicoMiembro ? "Sos el único miembro: para irte tenés que borrar tu cuenta desde Perfil." : "Sos el dueño: primero transferí la PyME a otro miembro."}</Info>
+                  </span>
+                ) : (
+                  <button type="button" className="fl-btn fl-btn--peligro-borde fl-btn--chico" onClick={() => setConfirmar("salir")}>
+                    Salir de la PyME
+                  </button>
+                ))}
+            </span>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function Invitar({ orgId }: { orgId: number }) {
+  const [permisos, setPermisos] = useState<Permiso[]>(["VER_VIAJES", "ANALYTICS"]);
+  const [inv, setInv] = useState<InvitacionCreada | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copiado, setCopiado] = useState(false);
+
+  async function generar() {
+    setOcupado(true);
+    setError(null);
+    setCopiado(false);
+    try {
+      setInv(await apiPyme.crearInvitacion(orgId, "MIEMBRO", permisos));
+    } catch (e) {
+      setError(msg(e, "No se pudo crear el código"));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const con = (inv?.permisos ?? permisos).map((p) => NOMBRE[p]);
+
+  return (
+    <Recibo className="eq-invitar fl-entra" cuerpo="eq-invitar__cuerpo">
+      <h2 className="eq__sub">Invitar a alguien</h2>
+      <p className="fl-sub">Elegí qué va a poder hacer. Después lo podés cambiar.</p>
+      <div className="eq-interruptores">
+        {PERMISOS.map((p) => (
+          <div key={p} className="eq-interruptor">
+            <span className="eq-interruptor__nombre">
+              {NOMBRE[p]} <Info>{AYUDA[p]}</Info>
+            </span>
+            <Interruptor
+              etiqueta={NOMBRE[p]}
+              activo={permisos.includes(p)}
+              onCambiar={() => {
+                setPermisos((ps) => alternarPermiso(ps, p));
+                setInv(null);
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      <Corte />
+      {error && <p className="fl-error">{error}</p>}
+      {inv ? (
+        <div className="fl-imprime">
+          <div className="ch-inv__codigo">
+            <strong>{inv.codigo}</strong>
+            <button
+              type="button"
+              className="fl-btn fl-btn--secundario"
+              onClick={() => {
+                void navigator.clipboard?.writeText(inv.codigo);
+                setCopiado(true);
+              }}
+            >
+              {copiado ? "¡Copiado!" : "Copiar"}
+            </button>
+          </div>
+          <p className="ch-inv__nota">
+            Entra con: {con.length ? con.join(" · ") : "sin permisos"}. Sirve una vez y vence en 72 h. No lo vas a poder ver de nuevo.
+          </p>
+        </div>
+      ) : (
+        <button type="button" className="fl-btn fl-btn--principal" disabled={ocupado} onClick={generar}>
+          {ocupado ? "Generando…" : "Generar código"}
+        </button>
+      )}
+    </Recibo>
+  );
+}
+
+function DatosPyme({ orgId, edita, onGuardado }: { orgId: number; edita: boolean; onGuardado: () => Promise<void> }) {
+  const [org, setOrg] = useState<Organizacion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editando, setEditando] = useState(false);
+  const [draft, setDraft] = useState({ nombre: "", cuit: "", razon_social: "", direccion: "" });
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    apiPyme
+      .organizacion(orgId)
+      .then(setOrg)
+      .catch((e) => setError(msg(e, "No se pudieron cargar los datos")));
+  }, [orgId]);
+
+  async function guardar(cambios: Parameters<typeof apiPyme.editarOrganizacion>[1]) {
+    setGuardando(true);
+    setError(null);
+    try {
+      setOrg(await apiPyme.editarOrganizacion(orgId, cambios));
+      setEditando(false);
+      await onGuardado();
+    } catch (e) {
+      setError(msg(e, "No se pudo guardar"));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  if (!org) return error ? <Aviso>{error}</Aviso> : <span className="fl-esq eq-datos" style={{ height: 300, borderRadius: 20 }} />;
+
+  const cuitOk = normalizarCuit(draft.cuit).length === 11;
+  const facturaA = !!org.factura_a_por_defecto;
+
+  return (
+    <section className="eq-datos fl-tarjeta fl-entra">
+      <div className="eq-datos__cabeza">
+        <h2 className="eq__sub">Datos de la PyME</h2>
+        {edita && !editando && (
+          <button
+            type="button"
+            className="fl-btn fl-btn--secundario fl-btn--chico"
+            onClick={() => {
+              setDraft({ nombre: org.nombre, cuit: org.cuit ?? "", razon_social: org.razon_social ?? "", direccion: org.direccion ?? "" });
+              setEditando(true);
+            }}
+          >
+            Editar
+          </button>
+        )}
+      </div>
+      {editando ? (
+        <div className="eq-celdas">
+          {(
+            [
+              ["nombre", "Nombre"],
+              ["cuit", "CUIT"],
+              ["razon_social", "Razón social"],
+              ["direccion", "Dirección"],
+            ] as const
+          ).map(([k, l]) => (
+            <label key={k} className="eq-celda">
+              <span className="fl-etiqueta">{l}</span>
+              <input
+                className="fl-campo__control"
+                value={draft[k]}
+                inputMode={k === "cuit" ? "numeric" : undefined}
+                onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+              />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <div className="eq-celdas">
+          <Celda l="Nombre" v={org.nombre} />
+          <Celda l="CUIT" v={org.cuit ? formatCuit(org.cuit) : "—"} />
+          <Celda l="Razón social" v={org.razon_social || "—"} />
+          <Celda l="Dirección" v={org.direccion || "—"} />
+        </div>
+      )}
+      <div className="eq-factura">
+        <div>
+          <span className="fl-etiqueta eq-etq">
+            Factura por defecto <Info>Con qué factura salen los viajes si al asignarlos no elegís otra.</Info>
+          </span>
+          <strong>{facturaA ? "Con factura A" : "Sin factura A"}</strong>
+        </div>
+        <Interruptor etiqueta="Factura A por defecto" activo={facturaA} disabled={!edita || guardando} onCambiar={() => guardar({ factura_a_por_defecto: !facturaA })} />
+      </div>
+      {error && <p className="fl-error">{error}</p>}
+      {editando ? (
+        <div className="eq-datos__acciones">
+          {!cuitOk && <span className="fl-error">El CUIT tiene 11 números.</span>}
+          <button type="button" className="fl-btn fl-btn--secundario" onClick={() => setEditando(false)}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="fl-btn fl-btn--principal"
+            disabled={guardando || !cuitOk || !draft.nombre.trim()}
+            onClick={() =>
+              guardar({
+                nombre: draft.nombre.trim(),
+                cuit: normalizarCuit(draft.cuit),
+                razon_social: draft.razon_social.trim() || null,
+                direccion: draft.direccion.trim() || null,
+              })
+            }
+          >
+            {guardando ? "Guardando…" : "Guardar"}
+          </button>
+        </div>
+      ) : (
+        !edita && <p className="eq-nota">Solo el dueño los puede editar.</p>
+      )}
+    </section>
+  );
+}
+
+function Celda({ l, v }: { l: string; v: string }) {
+  return (
+    <div className="eq-celda">
+      <span className="fl-etiqueta">{l}</span>
+      <strong>{v}</strong>
     </div>
+  );
+}
+
+function Historial({ orgId }: { orgId: number }) {
+  const LIMITE = 20;
+  const [items, setItems] = useState<EntradaHistorial[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [pagina, setPagina] = useState(1);
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    apiPyme
+      .historialPermisos(orgId, pagina, LIMITE)
+      .then((h) => {
+        if (!vivo) return;
+        setItems((xs) => (pagina === 1 ? h.items : [...(xs ?? []), ...h.items]));
+        setTotal(h.total);
+        setCargando(false);
+      })
+      .catch((e) => {
+        if (!vivo) return;
+        setError(msg(e, "No se pudo cargar el historial"));
+        setCargando(false);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [orgId, pagina]);
+
+  const hora = (iso: string) => {
+    const d = new Date(iso);
+    const f = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(d);
+    const v = (t: string) => f.find((x) => x.type === t)?.value ?? "";
+    return `${v("day")} ${v("month").replace(".", "")} · ${v("hour")}:${v("minute")}`;
+  };
+
+  return (
+    <section className="eq-historial fl-tarjeta fl-entra">
+      <h2 className="eq__sub">Cambios de permisos</h2>
+      {error && <p className="fl-error">{error}</p>}
+      {items === null ? (
+        [0, 1, 2].map((i) => <span key={i} className="fl-esq" style={{ height: 44, margin: "8px 0" }} />)
+      ) : items.length === 0 ? (
+        <p className="fl-sub">Todavía no hubo cambios.</p>
+      ) : (
+        <ul>
+          {items.map((h) => (
+            <li key={h.id_historial} className="eq-hist">
+              <span className="eq-hist__punto" />
+              <span className="eq-hist__txt">
+                <strong>{textoHistorial(h)}</strong>
+                <small>{h.actor ? `Por ${h.actor.nombre}` : "Lo hizo Fleter"}</small>
+              </span>
+              <time className="eq-hist__fecha">{hora(h.fecha)}</time>
+            </li>
+          ))}
+        </ul>
+      )}
+      {items && items.length < total && (
+        <button
+          type="button"
+          className="fl-btn fl-btn--secundario fl-btn--chico eq-mas"
+          disabled={cargando}
+          onClick={() => {
+            setCargando(true);
+            setPagina((p) => p + 1);
+          }}
+        >
+          {cargando ? "Cargando…" : "Ver más"}
+        </button>
+      )}
+    </section>
   );
 }

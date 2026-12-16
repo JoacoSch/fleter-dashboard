@@ -696,12 +696,25 @@ function adminMock(path: string, method: string, body: unknown): unknown | undef
  */
 export class ApiError extends Error {
   readonly status: number;
+  /** Body del error tal cual vino (`{ error, codigo, en_curso, ... }`), o `{}` si no era JSON. */
+  readonly body: Record<string, unknown>;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, body: Record<string, unknown> = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.body = body;
   }
+
+  /** `codigo` del body (`REAUTENTICAR`, `DUENO_CON_MIEMBROS`, `VIAJE_EN_CURSO`, `PYME_SUSPENDIDA`, …). */
+  get codigo(): string | null {
+    return typeof this.body.codigo === "string" ? this.body.codigo : null;
+  }
+}
+
+/** El `codigo` del body si el error viene de la API, o `null`. */
+export function codigoError(err: unknown): string | null {
+  return err instanceof ApiError ? err.codigo : null;
 }
 
 /** `true` si el error viene de la API y tiene ese status. */
@@ -733,7 +746,8 @@ async function apiFetch<T>(
         }
       } catch (e) {
         const status = (e as { status?: number }).status ?? 400;
-        throw new ApiError((e as Error).message, status);
+        const cuerpo = (e as { body?: Record<string, unknown> }).body ?? {};
+        throw new ApiError((e as Error).message, status, { error: (e as Error).message, ...cuerpo });
       }
     }
 
@@ -816,7 +830,7 @@ async function apiFetch<T>(
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new ApiError(body.error ?? `Error ${res.status}`, res.status);
+    throw new ApiError(body.error ?? `Error ${res.status}`, res.status, body);
   }
 
   return res.json() as Promise<T>;

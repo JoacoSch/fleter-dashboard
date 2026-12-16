@@ -1,0 +1,10 @@
+/* Web de la PyME — rediseño de 12-2026 ("Fleter - pantallas nuevas de la PyME").
+   Los colores salen de app/tokens (así el tema oscuro sale de dark.css); acá sólo se suman los
+   tokens que el diseño trae y el sistema no tenía. Ver docs/CAMBIOS-REDISENO-12-2026.md.
+   Los @import tienen que ir antes que cualquier regla. */
+@import "../styles/pyme/base.css";
+@import "../styles/pyme/encabezado.css";
+@import "../styles/pyme/acceso.css";
+@import "../styles/pyme/analytics.css";
+@import "../styles/pyme/asignar.css";
+@import "../styles/pyme/pantallas.css";

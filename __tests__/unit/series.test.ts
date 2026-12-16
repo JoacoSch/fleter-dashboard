@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { describirRecurrencia, fmtFechaCorta, hoyAR, sumarDias } from "@/lib/series";
+import { describirRecurrencia, diaSemanaISO, fechasDeSerie, fmtFechaCorta, hoyAR, sumarDias } from "@/lib/series";
 import { formatDiferencia, formatHoras, tonoDiferencia } from "@/lib/viajes";
 import { paradasAEnvio, validarParadas } from "@/components/ParadasEditor";
 
@@ -72,5 +72,23 @@ describe("tonoDiferencia", () => {
   it("la intensidad crece con el desvío y topea en 30 min", () => {
     expect(tonoDiferencia(15).intensidad).toBeCloseTo(0.5);
     expect(tonoDiferencia(-90).intensidad).toBe(1);
+  });
+});
+
+
+describe("fechasDeSerie", () => {
+  it("días de la semana, con lunes = 1", () => {
+    expect(diaSemanaISO("2026-12-14")).toBe(1);
+    expect(diaSemanaISO("2026-12-20")).toBe(7);
+    expect(fechasDeSerie({ tipo: "semana", dias: [1, 3] }, "2026-12-14", "2026-12-20")).toEqual(["2026-12-14", "2026-12-16"]);
+  });
+  it("ventana inclusiva de 31 días", () => {
+    const todos = fechasDeSerie({ tipo: "semana", dias: [1, 2, 3, 4, 5, 6, 7] }, "2026-12-15", sumarDias("2026-12-15", 30));
+    expect(todos.length).toBe(31);
+  });
+  it("días del mes, con fin de mes", () => {
+    expect(fechasDeSerie({ tipo: "mes", dias: [1, 15] }, "2026-12-15", "2027-01-14")).toEqual(["2026-12-15", "2027-01-01"]);
+    expect(fechasDeSerie({ tipo: "mes", dias: [31] }, "2026-11-01", "2026-11-30")).toEqual(["2026-11-30"]);
+    expect(fechasDeSerie({ tipo: "mes", dias: [30, 31] }, "2026-11-01", "2026-11-30")).toEqual(["2026-11-30", "2026-11-30"]);
   });
 });

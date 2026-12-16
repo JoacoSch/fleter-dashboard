@@ -13,4 +13,4 @@ const MapaRuta = dynamic(() => import("./MapaRutaCanvas"), {
 });
 
 export default MapaRuta;
-export type { ParadaMapa, PosicionMapa, FuenteRuta } from "./MapaRutaCanvas";
+export type { ParadaMapa, PosicionMapa, FuenteRuta, LugarMapa } from "./MapaRutaCanvas";

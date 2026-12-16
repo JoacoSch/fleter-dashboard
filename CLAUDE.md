@@ -30,6 +30,10 @@ Entrega del back del 13-11 (pedido del 20-10, cierre sin "Salir" = Tarea 5, **Pr
 cerrada, precio pagado): **`docs/CAMBIOS-BACK-13-11.md`**. Etiquetas del precio: `lib/precio-v2.ts`.
 Registro que entra directo (14-12: cuenta en Firebase desde el front, `registro-cliente` con token,
 Google, `/completar-registro`): **`docs/CAMBIOS-REGISTRO-14-12.md`**.
+Rediseño de la web de la PyME (12-2026: encabezado arriba en lugar de la barra lateral, 9 pantallas
+nuevas, permisos por miembro, dueño, suscripción, analytics del back y borrar cuenta):
+**`docs/CAMBIOS-REDISENO-12-2026.md`**. Componentes comunes en `components/ui/`, estilos en
+`styles/pyme/`. Permisos: `useOrganizacion().puede(p)`; sin el campo, todo permitido.
 
 ## Stack
 Verificado contra `package.json`:
@@ -65,6 +69,7 @@ hacen fetch. Nada con valor comercial pasa por ahí.
 | F2-cliente | Viaje activo en tiempo real (banner + mapa) | Implementado, sin verificar contra backend real |
 | F3-gerente | Panel del gerente: reservar y distribuir viajes | Implementado contra `lib/mocks-gerente.ts`; **dormido** (marketplace) |
 | F6-pyme | Modelo nuevo: PyME, choferes y viaje interno (+ Pasos 3 y 4) | Implementado en MOCK; Pasos 3 y 4 recorridos en navegador en MOCK; sin verificar contra backend real |
+| F7-pyme-rediseno | Rediseño de la web de la PyME (12-2026) + permisos, suscripción y cuenta | Implementado y recorrido en navegador en MOCK (rama `rediseno-pyme`); sin verificar contra staging |
 | F4-gerente-stats | Estadísticas históricas del gerente | No empezado |
 | F5-landing | Landing pública en `/` (v2 minimalista, contacto en la misma página) | v2 implementada el 30-10, sin desplegar; ver `docs/CAMBIOS-LANDING-30-10.md` (la v1 del 24-09: `docs/CAMBIOS-LANDING-24-09.md`) |
 

@@ -6,36 +6,123 @@ export type EstadoOrganizacion = "TRIAL" | "ACTIVA" | "SUSPENDIDA";
 export type RolOrganizacion = "RESPONSABLE" | "MIEMBRO";
 export type TipoInvitacion = "MIEMBRO" | "CHOFER";
 
+/**
+ * Permisos de un miembro (contrato → "Dueño y permisos"). Lista cerrada. `GESTIONAR_VIAJES`
+ * incluye siempre `VER_VIAJES` en los efectivos. El dueño tiene los cuatro siempre.
+ */
+export type Permiso = "VER_VIAJES" | "GESTIONAR_VIAJES" | "ANALYTICS" | "CHOFERES";
+export const PERMISOS: Permiso[] = ["VER_VIAJES", "GESTIONAR_VIAJES", "ANALYTICS", "CHOFERES"];
+
+/** Suscripción de la PyME (07-12-2026). Viene en `/me` (`organizacion`) y en `GET /:id`. */
+export interface Suscripcion {
+  estado: EstadoOrganizacion;
+  /** `null` = no vence. */
+  vence_en: string | null;
+  dias_restantes: number | null;
+  en_gracia: boolean;
+  gracia_hasta: string | null;
+  /** Mostrar el cartel de "te quedan N días". */
+  aviso: boolean;
+  /** `false` = SUSPENDIDA: no puede crear ni editar viajes, series ni lugares. */
+  puede_operar: boolean;
+  motivo_suspension: "VENCIMIENTO" | "ADMIN" | "CUENTA_ELIMINADA" | null;
+  suspendida_en: string | null;
+}
+
+export interface PersonaBreve {
+  id_usuario: number;
+  nombre: string;
+  apellido: string;
+}
+
 /** Lo que devuelve `GET /api/auth/me` para un CLIENTE (`organizacion`). */
 export interface OrganizacionResumen {
   id_organizacion: number;
   nombre: string;
   estado: EstadoOrganizacion;
+  /** Derivado (dueño = RESPONSABLE). No usarlo para decidir: usar `es_dueno` y `mis_permisos`. */
   rol: RolOrganizacion;
+  /** Opcionales: un back anterior a "Dueño y permisos" no los manda (→ se comporta como antes). */
+  es_dueno?: boolean;
+  mis_permisos?: Permiso[];
+  suscripcion?: Suscripcion;
 }
 
 export interface Organizacion {
   id_organizacion: number;
   nombre: string;
-  cuit: string;
-  razon_social: string | null;
-  direccion: string | null;
+  /**
+   * Datos fiscales: sólo vienen para el dueño y para quien tiene `GESTIONAR_VIAJES` (para el resto
+   * las claves no vienen).
+   */
+  cuit?: string;
+  razon_social?: string | null;
+  direccion?: string | null;
   /** Precio v2: si los viajes llevan factura A cuando no se declara. `null` = no definido (→ `false`). */
   factura_a_por_defecto?: boolean | null;
+  actualizado_en?: string;
   estado: EstadoOrganizacion;
   creado_en: string;
-  actualizado_en: string;
   mi_rol: RolOrganizacion;
+  dueno?: PersonaBreve | null;
+  es_dueno?: boolean;
+  mis_permisos?: Permiso[];
+  suscripcion?: Suscripcion;
 }
 
 export interface Miembro {
   id_usuario: number;
   nombre: string;
   apellido: string;
-  email: string;
-  telefono: string | null;
+  /** `email` y `telefono` sólo los ve el dueño. */
+  email?: string;
+  telefono?: string | null;
+  /** Derivado; usar `es_dueno`. */
   rol: RolOrganizacion;
   fecha_alta: string;
+  es_dueno?: boolean;
+  /** Lo que eligió el dueño (lo que se edita). */
+  permisos?: Permiso[];
+  /** Lo que vale (con `GESTIONAR_VIAJES` → también `VER_VIAJES`). */
+  permisos_efectivos?: Permiso[];
+}
+
+export interface PermisosActualizados {
+  mensaje: string;
+  id_usuario: number;
+  es_dueno: boolean;
+  permisos: Permiso[];
+  permisos_efectivos: Permiso[];
+}
+
+export type AccionHistorial =
+  | "CREAR"
+  | "INVITAR"
+  | "CANJE"
+  | "PERMISOS"
+  | "SACAR"
+  | "IRSE"
+  | "TRANSFERIR"
+  | "REASIGNAR_ADMIN"
+  | "DUENO_PEREZOSO";
+
+export interface EntradaHistorial {
+  id_historial: number;
+  accion: AccionHistorial;
+  fecha: string;
+  afectado: PersonaBreve | null;
+  /** `null` = lo hizo el sistema. */
+  actor: PersonaBreve | null;
+  id_invitacion: number | null;
+  antes: { es_dueno: boolean; permisos: Permiso[] } | null;
+  despues: { es_dueno: boolean; permisos: Permiso[] } | null;
+}
+
+export interface HistorialPermisos {
+  page: number;
+  limit: number;
+  total: number;
+  items: EntradaHistorial[];
 }
 
 /** `codigo` sólo viene en la respuesta de creación y no se puede volver a pedir. */
@@ -43,6 +130,8 @@ export interface InvitacionCreada {
   id_invitacion: number;
   tipo: TipoInvitacion;
   codigo: string;
+  /** Sólo en las de MIEMBRO. */
+  permisos?: Permiso[];
   fecha_creacion: string;
   fecha_vencimiento: string;
 }
@@ -50,9 +139,88 @@ export interface InvitacionCreada {
 export interface InvitacionPendiente {
   id_invitacion: number;
   tipo: TipoInvitacion;
+  permisos?: Permiso[];
   fecha_creacion: string;
   fecha_vencimiento: string;
   creada_por: { id_usuario: number; nombre: string; apellido: string };
+}
+
+/** Vista previa de desvincular un chofer. Con `en_curso` distinto de `null`, desvincular da 409. */
+export interface VistaDesvinculacion {
+  viajes_a_cancelar: number[];
+  en_curso: number | null;
+  series_a_borrar: number[];
+}
+
+// ── Analytics (GET /api/organizaciones/:id/analytics) ───────────────────
+
+export type Agrupar = "dia" | "semana" | "mes";
+
+export interface Puntualidad {
+  iniciados: number;
+  A_TIEMPO: number;
+  TARDE: number;
+  MUY_TARDE: number;
+  SIN_DATO: number;
+}
+
+export interface ViajeExtremo {
+  monto: number;
+  fecha: string;
+  zona: string;
+  /** Sólo con `VER_VIAJES` (o dueño): sin ese permiso las claves no vienen. */
+  id_viaje?: number;
+  origen?: string | null;
+  destino?: string | null;
+}
+
+export interface IntervaloEvolucion {
+  desde: string;
+  hasta: string;
+  etiqueta: string;
+  solicitados: number;
+  finalizados: number;
+  gasto: number;
+}
+
+export interface PeriodoAnterior {
+  desde: string;
+  hasta: string;
+  total_gastado: number;
+  costo_promedio: number | null;
+  solicitados: number;
+  finalizados: number;
+  cancelados: number;
+  tasa_cancelacion: number | null;
+  puntualidad: Puntualidad;
+}
+
+export interface AnalyticsPyme {
+  id_organizacion: number;
+  rango: {
+    desde: string | null;
+    hasta: string;
+    todo: boolean;
+    agrupar: Agrupar;
+    dias: number;
+    zona_horaria: string;
+    criterio: string;
+  };
+  total_gastado: number;
+  costo_promedio: number | null;
+  solicitados: number;
+  finalizados: number;
+  cancelados: number;
+  tasa_cancelacion: number | null;
+  puntualidad: Puntualidad;
+  por_estado: Partial<Record<EstadoViaje, number>>;
+  duracion_promedio_min: number | null;
+  duracion_viajes_medidos: number;
+  evolucion: IntervaloEvolucion[];
+  flete_mas_caro: ViajeExtremo | null;
+  flete_mas_barato: ViajeExtremo | null;
+  /** `null` en "Todo". */
+  periodo_anterior: PeriodoAnterior | null;
 }
 
 export interface VehiculoChofer {
@@ -395,7 +563,8 @@ export const esDesgloseV2 = (d: DesglosePrecio | null | undefined): d is Desglos
 
 /** Respuesta de `POST /api/organizaciones/:id/viajes/estimar-precio`. No crea nada. */
 export interface EstimacionPrecio {
-  version_precio: 2;
+  /** 2 o 3 (desde el 21-11-2026 los nuevos salen con 3). La web no calcula: sólo muestra. */
+  version_precio: 2 | 3;
   zona: string;
   total: number;
   bajo: number;

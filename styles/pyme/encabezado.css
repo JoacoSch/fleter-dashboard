@@ -1,0 +1,101 @@
+/* Encabezado de la web de la PyME: reemplaza la barra lateral en todas sus pantallas. */
+
+.fl-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--fl-fondo);
+}
+.fl-app__main.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--content-pad);
+}
+/* Las pantallas nuevas manejan su propio espacio; las viejas siguen con el padding de siempre. */
+.fl-app__main.content:has(> .fl-pantalla),
+.fl-app__main.content:has(.viaje-track) { padding: 0; }
+.fl-app__main.content:has(.viaje-track) { overflow: hidden; }
+/* Las pantallas viejas, centradas debajo del encabezado. */
+.fl-app__main.content > :not(.fl-pantalla) { max-width: 1280px; margin-inline: auto; }
+
+.fl-enc {
+  flex: none;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--fl-linea-2);
+  background: var(--fl-fondo);
+  position: relative;
+  z-index: 20;
+}
+.fl-enc__fila {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 0 40px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.fl-enc__marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  text-decoration: none;
+}
+.fl-enc__iso.isotipo { width: 30px; height: 30px; }
+.fl-enc__nombre {
+  font-family: var(--font-display);
+  font-size: 21px;
+  color: var(--fl-tinta);
+}
+.fl-enc__nombre em { font-style: normal; color: var(--fl-naranja); }
+.fl-enc__centro {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+.fl-enc__menu { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.fl-enc__menu::-webkit-scrollbar { display: none; }
+.fl-enc__asignar.fl-btn { box-shadow: none; flex: none; }
+.fl-enc__avatar {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--fl-naranja);
+  color: #1B1A17 !important;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: box-shadow .2s;
+}
+.fl-enc__avatar:hover,
+.fl-enc__avatar.is-activo { box-shadow: 0 0 0 4px var(--fl-naranja-halo); }
+.fl-enc__avisos {
+  flex: none;
+  max-width: 1360px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 12px 40px 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fl-enc__avisos .aviso { margin-bottom: 0; }
+
+/* A 1280 el menú entra apretando los ítems; más angosto, se desliza en horizontal. */
+@media (max-width: 1340px) {
+  .fl-enc__fila { padding: 0 24px; gap: 14px; }
+  .fl-enc__menu .fl-capsula__item { min-width: 0 !important; padding: 0 12px; }
+}
+@media (max-width: 900px) {
+  .fl-enc__nombre { display: none; }
+  .fl-enc__asignar.fl-btn { padding: 0 14px; }
+}

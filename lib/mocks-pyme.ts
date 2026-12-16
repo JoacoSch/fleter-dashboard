@@ -17,8 +17,12 @@ import type {
   Serie,
   SerieNueva,
   ViajePyme,
+  AnalyticsPyme,
+  EntradaHistorial,
+  Permiso,
 } from "./types-pyme";
-import { MAX_PARADAS } from "./types-pyme";
+import { MAX_PARADAS, PERMISOS } from "./types-pyme";
+import { MOCK_ES_DUENO, MOCK_PERMISOS, MOCK_SUSPENDIDA, suscripcionMock } from "./mocks-permisos";
 
 /** Fixtures MOCK del modelo nuevo. Sesión 1: sólo identidad; los viajes llegan en la sesión 3. */
 
@@ -31,34 +35,124 @@ const ORG: Organizacion = {
   estado: "TRIAL",
   creado_en: "2026-10-01T12:00:00.000Z",
   actualizado_en: "2026-10-01T12:00:00.000Z",
+  factura_a_por_defecto: true,
   mi_rol: "RESPONSABLE",
 };
 
+/** Efectivos, como el backend: `GESTIONAR_VIAJES` trae `VER_VIAJES`. */
+const efectivos = (ps: Permiso[]): Permiso[] =>
+  PERMISOS.filter((p) => ps.includes(p) || (p === "VER_VIAJES" && ps.includes("GESTIONAR_VIAJES")));
+
+const miembro = (id_usuario: number, nombre: string, apellido: string, email: string, es_dueno: boolean, permisos: Permiso[], fecha_alta: string): Miembro => ({
+  id_usuario, nombre, apellido, email, telefono: null, es_dueno, rol: es_dueno ? "RESPONSABLE" : "MIEMBRO", fecha_alta,
+  permisos: es_dueno ? [...PERMISOS] : permisos, permisos_efectivos: es_dueno ? [...PERMISOS] : efectivos(permisos),
+});
+
+/** El usuario MOCK es el id 1. Si no es el dueño (`NEXT_PUBLIC_MOCK_PERMISOS`), la dueña es Laura (id 9). */
 const MIEMBROS: Miembro[] = [
-  { id_usuario: 1, nombre: "Joaquín", apellido: "Test", email: "joaco@fleter.com", telefono: null, rol: "RESPONSABLE", fecha_alta: "2026-10-01T12:00:00.000Z" },
-  { id_usuario: 10, nombre: "Martín", apellido: "Ruiz", email: "martin@demo.com", telefono: null, rol: "MIEMBRO", fecha_alta: "2026-10-02T12:00:00.000Z" },
+  miembro(9, "Laura", "Pérez", "laura@demo.com", !MOCK_ES_DUENO, ["VER_VIAJES", "ANALYTICS"], "2026-09-28T12:00:00.000Z"),
+  miembro(1, "Joaquín", "Test", "joaco@fleter.com", MOCK_ES_DUENO, MOCK_PERMISOS, "2026-10-01T12:00:00.000Z"),
+  miembro(10, "Martín", "Ruiz", "martin@demo.com", false, ["GESTIONAR_VIAJES"], "2026-10-02T12:00:00.000Z"),
+  miembro(11, "Sofía", "Benítez", "sofia@demo.com", false, ["ANALYTICS"], "2026-11-12T12:00:00.000Z"),
 ];
 
+const yo = () => MIEMBROS.find((m) => m.id_usuario === 1)!;
+const soyDueno = () => !!yo().es_dueno;
+const tengo = (p: Permiso) => soyDueno() || (yo().permisos_efectivos ?? []).includes(p);
+
+const MENSAJE_PERMISO: Record<Permiso | "DUENO", string> = {
+  DUENO: "Solo el dueño de la PyME puede hacer esto",
+  VER_VIAJES: "No tenés permiso para ver los viajes de esta PyME",
+  GESTIONAR_VIAJES: "No tenés permiso para gestionar los viajes de esta PyME",
+  ANALYTICS: "No tenés permiso para ver los analytics de esta PyME",
+  CHOFERES: "No tenés permiso para gestionar los choferes de esta PyME",
+};
+/** 403 como el backend si al usuario MOCK le falta el permiso (o ser el dueño). */
+function exigir(...alguno: (Permiso | "DUENO")[]) {
+  if (alguno.some((p) => (p === "DUENO" ? soyDueno() : tengo(p)))) return;
+  throw err(MENSAJE_PERMISO[alguno[0]], 403);
+}
+function noSuspendida() {
+  if (MOCK_SUSPENDIDA) {
+    throw err("La PyME esta suspendida: no puede crear ni modificar viajes", 403, {
+      codigo: "PYME_SUSPENDIDA", motivo: "VENCIMIENTO", suscripcion: suscripcionMock(),
+    });
+  }
+}
+
+/** `GET /:id` como lo ve el usuario MOCK: sin datos fiscales si no es dueño ni gestiona viajes. */
+function orgVista(): Organizacion {
+  const dueno = MIEMBROS.find((m) => m.es_dueno)!;
+  const vista: Organizacion = {
+    ...ORG,
+    mi_rol: soyDueno() ? "RESPONSABLE" : "MIEMBRO",
+    dueno: { id_usuario: dueno.id_usuario, nombre: dueno.nombre, apellido: dueno.apellido },
+    es_dueno: soyDueno(),
+    mis_permisos: soyDueno() ? [...PERMISOS] : yo().permisos_efectivos,
+    suscripcion: suscripcionMock(),
+  };
+  if (!soyDueno() && !tengo("GESTIONAR_VIAJES")) {
+    delete vista.cuit;
+    delete vista.razon_social;
+    delete vista.direccion;
+    delete vista.factura_a_por_defecto;
+    delete vista.actualizado_en;
+  }
+  return vista;
+}
+
+const HISTORIAL: EntradaHistorial[] = [
+  { id_historial: 1, accion: "CREAR", fecha: "2026-09-28T12:00:00.000Z", afectado: { id_usuario: 9, nombre: "Laura", apellido: "Pérez" }, actor: { id_usuario: 9, nombre: "Laura", apellido: "Pérez" }, id_invitacion: null, antes: null, despues: { es_dueno: true, permisos: [...PERMISOS] } },
+  { id_historial: 2, accion: "CANJE", fecha: "2026-10-01T12:00:00.000Z", afectado: { id_usuario: 1, nombre: "Joaquín", apellido: "Test" }, actor: { id_usuario: 1, nombre: "Joaquín", apellido: "Test" }, id_invitacion: 3, antes: null, despues: { es_dueno: false, permisos: ["VER_VIAJES", "ANALYTICS"] } },
+  { id_historial: 3, accion: "CANJE", fecha: "2026-10-02T12:00:00.000Z", afectado: { id_usuario: 10, nombre: "Martín", apellido: "Ruiz" }, actor: { id_usuario: 10, nombre: "Martín", apellido: "Ruiz" }, id_invitacion: 4, antes: null, despues: { es_dueno: false, permisos: ["VER_VIAJES", "ANALYTICS"] } },
+  { id_historial: 4, accion: "PERMISOS", fecha: "2026-10-03T15:30:00.000Z", afectado: { id_usuario: 10, nombre: "Martín", apellido: "Ruiz" }, actor: { id_usuario: 9, nombre: "Laura", apellido: "Pérez" }, id_invitacion: null, antes: { es_dueno: false, permisos: ["VER_VIAJES", "ANALYTICS"] }, despues: { es_dueno: false, permisos: ["VER_VIAJES", "GESTIONAR_VIAJES"] } },
+  { id_historial: 5, accion: "TRANSFERIR", fecha: "2026-10-04T10:00:00.000Z", afectado: { id_usuario: 1, nombre: "Joaquín", apellido: "Test" }, actor: { id_usuario: 9, nombre: "Laura", apellido: "Pérez" }, id_invitacion: null, antes: { es_dueno: false, permisos: ["VER_VIAJES", "ANALYTICS"] }, despues: { es_dueno: true, permisos: [...PERMISOS] } },
+  { id_historial: 6, accion: "CANJE", fecha: "2026-11-12T12:00:00.000Z", afectado: { id_usuario: 11, nombre: "Sofía", apellido: "Benítez" }, actor: { id_usuario: 11, nombre: "Sofía", apellido: "Benítez" }, id_invitacion: 5, antes: null, despues: { es_dueno: false, permisos: ["ANALYTICS"] } },
+].reverse() as EntradaHistorial[];
+
+function registrarHistorial(accion: EntradaHistorial["accion"], afectado: Miembro | null, antes: EntradaHistorial["antes"], despues: EntradaHistorial["despues"]) {
+  HISTORIAL.unshift({
+    id_historial: Date.now(), accion, fecha: new Date().toISOString(),
+    afectado: afectado ? { id_usuario: afectado.id_usuario, nombre: afectado.nombre, apellido: afectado.apellido } : null,
+    actor: { id_usuario: 1, nombre: "Joaquín", apellido: "Test" }, id_invitacion: null, antes, despues,
+  });
+}
+
+const chofer = (id_conductor: number, nombre: string, apellido: string, telefono: string, fecha_alta: string, vehiculos: Chofer["vehiculos"]): Chofer => ({
+  id_conductor, id_usuario: id_conductor + 8, nombre, apellido, telefono, fecha_alta, metodo_cobro: "CALCULO_PLATAFORMA", vehiculos,
+});
+
 const CHOFERES: Chofer[] = [
-  {
-    id_conductor: 4,
-    id_usuario: 12,
-    nombre: "Carlos",
-    apellido: "Gómez",
-    telefono: "+5491189350006",
-    fecha_alta: "2026-10-03T12:00:00.000Z",
-    metodo_cobro: "CALCULO_PLATAFORMA",
-    vehiculos: [
-      { id_vehiculo: 1, patente: "AB123CD", marca: "Ford", modelo: "Transit", anio: 2022, color: "Blanco", tipo_vehiculo: "FURGON", condiciones: ["FRAGIL"] },
-    ],
-  },
+  chofer(4, "Carlos", "Gómez", "+5491189350006", "2026-10-03T12:00:00.000Z", [
+    { id_vehiculo: 1, patente: "AB123CD", marca: "Ford", modelo: "Transit", anio: 2022, color: "Blanco", tipo_vehiculo: "furgon", condiciones: ["FRAGIL"] },
+  ]),
+  chofer(5, "Marcos", "Díaz", "+5491155501234", "2026-10-06T12:00:00.000Z", [
+    { id_vehiculo: 2, patente: "AE456FG", marca: "Renault", modelo: "Kangoo", anio: 2021, color: "Gris", tipo_vehiculo: "utilitario", condiciones: [] },
+    { id_vehiculo: 3, patente: "AD789HJ", marca: "Mercedes-Benz", modelo: "Sprinter", anio: 2019, color: "Blanco", tipo_vehiculo: "furgon", condiciones: [] },
+  ]),
+  chofer(6, "Gisela", "Fernández", "+5491167702345", "2026-10-20T12:00:00.000Z", [
+    { id_vehiculo: 4, patente: "AF012KL", marca: "Iveco", modelo: "Daily 70C", anio: 2020, color: "Azul", tipo_vehiculo: "camion", condiciones: ["CARGA_PESADA"] },
+  ]),
+  chofer(7, "Juan Ignacio", "Montenegro Altamirano", "+5491143303456", "2026-11-02T12:00:00.000Z", [
+    { id_vehiculo: 5, patente: "AC345MN", marca: "Toyota", modelo: "Hilux", anio: 2023, color: "Negro", tipo_vehiculo: "pickup", condiciones: [] },
+  ]),
+  // Sin vehículos propios: no se le puede asignar (el backend da 400).
+  chofer(8, "Rubén", "Sosa", "+5491122204567", "2026-12-01T12:00:00.000Z", []),
 ];
 
 const INVITACIONES: InvitacionPendiente[] = [];
 
+const lugar = (id_lugar: number, nombre: string, direccion: string, lat: number, lng: number, extra: Partial<Lugar> = {}): Lugar => ({
+  id_lugar, id_organizacion: 1, nombre, direccion, lat, lng, activo: true, creado_en: "2026-10-05T12:00:00.000Z", actualizado_en: "2026-10-05T12:00:00.000Z", ...extra,
+});
+
 const LUGARES: Lugar[] = [
-  { id_lugar: 40, id_organizacion: 1, nombre: "Depósito Corrientes", direccion: "Av. Corrientes 1234, CABA", lat: -34.6037, lng: -58.3816, activo: true, creado_en: "2026-10-05T12:00:00.000Z", actualizado_en: "2026-10-05T12:00:00.000Z" },
-  { id_lugar: 41, id_organizacion: 1, nombre: "Cliente Recoleta", direccion: "Av. Alvear 1800, CABA", lat: -34.5895, lng: -58.3974, activo: true, creado_en: "2026-10-05T12:00:00.000Z", actualizado_en: "2026-10-05T12:00:00.000Z" },
+  lugar(40, "Depósito Corrientes", "Av. Corrientes 1234, CABA", -34.6037, -58.3816),
+  lugar(41, "Sucursal Palermo", "Av. Santa Fe 3200, CABA", -34.5875, -58.4105),
+  lugar(42, "Taller Warnes", "Av. Warnes 1840, CABA", -34.5954, -58.4497),
+  lugar(43, "Showroom Barracas", "Av. Montes de Oca 900, CABA", -34.6378, -58.3772, { acceso_por_defecto: "ESCALERA", pisos_por_defecto: 1 }),
+  lugar(44, "Depósito Dock Sud", "Av. Debenedetti 1500, Dock Sud", -34.6516, -58.3449),
+  lugar(45, "Cliente La Tablada", "Av. Crovara 4250, La Tablada", -34.6884, -58.5263),
 ];
 
 const SERIES: Serie[] = [];
@@ -197,7 +291,7 @@ function viajeBase(id: number, estado: ViajePyme["estado"], horas: number, extra
       { id_parada: id * 10 + 1, id_viaje: id, orden: 1, direccion: "Av. Corrientes 1234, CABA", latitud: -34.6037, longitud: -58.3816, estado: "PENDIENTE", fecha_entrega: null, id_lugar: 40, lugar: { id_lugar: 40, nombre: "Depósito Corrientes", activo: true } },
       { id_parada: id * 10 + 2, id_viaje: id, orden: 2, direccion: "Av. Warnes 1840, CABA", latitud: -34.5895, longitud: -58.3974, estado: "PENDIENTE", fecha_entrega: null, id_lugar: null, lugar: null },
     ], estado === "FINALIZADO"),
-    organizacion: { id_organizacion: 1, nombre: ORG.nombre, cuit: ORG.cuit },
+    organizacion: { id_organizacion: 1, nombre: ORG.nombre, cuit: ORG.cuit ?? "" },
     creador: { id_usuario: 1, nombre: "Joaquín", apellido: "Test" },
     conductor: conChofer
       ? { id_conductor: chofer.id_conductor, id_usuario: chofer.id_usuario, nombre: chofer.nombre, apellido: chofer.apellido, telefono: chofer.telefono }
@@ -264,7 +358,7 @@ const GRUPOS: Record<string, ViajePyme["estado"][]> = {
   historial: ["FINALIZADO", "CANCELADO", "RECHAZADO", "VENCIDO"],
 };
 
-const err = (m: string, status: number) => Object.assign(new Error(m), { status });
+const err = (m: string, status: number, body: Record<string, unknown> = {}) => Object.assign(new Error(m), { status, body });
 
 /** Resuelve `{ id_lugar }` copiando dirección y coordenadas (snapshot), como el backend. */
 function paradasDelBody(idViaje: number, inicio: string, paradas: ParadaNueva[]): ParadaPyme[] {
@@ -333,44 +427,89 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
     return {
       mensaje: "Te uniste a la PyME",
       tipo: "MIEMBRO",
-      organizacion: { id_organizacion: 1, nombre: ORG.nombre, estado: ORG.estado, rol: "MIEMBRO" },
+      organizacion: { id_organizacion: 1, nombre: ORG.nombre, estado: ORG.estado, rol: "MIEMBRO", es_dueno: false, mis_permisos: ["VER_VIAJES", "ANALYTICS"] },
     };
   }
-  if (p === "/api/organizaciones/1" && method === "PUT") {
-    Object.assign(ORG, body, { actualizado_en: new Date().toISOString() });
-    return ORG;
+  if (p === "/api/auth/perfil" && method === "PUT") {
+    const b = body as { nombre?: string; apellido?: string; telefono?: string };
+    if (!b || Object.keys(b).length === 0) throw err("Mandá al menos un campo", 400);
+    return {
+      id_usuario: 1, firebase_uid: "mock", nombre: b.nombre ?? "Joaquín", apellido: b.apellido ?? "Test", dni: "30123456",
+      email: "joaco@fleter.com", telefono: b.telefono ?? "+5491112345678", rol: "CLIENTE", fecha_registro: "2026-01-15T00:00:00.000Z",
+    };
   }
-  if (p === "/api/organizaciones/1") return ORG;
-  if (p === "/api/organizaciones/1/miembros") return MIEMBROS;
-  const rol = p.match(/^\/api\/organizaciones\/1\/miembros\/(\d+)\/rol$/);
-  if (rol && method === "PUT") {
-    const m = MIEMBROS.find((x) => x.id_usuario === Number(rol[1]));
-    const nuevo = (body as { rol: Miembro["rol"] }).rol;
-    if (!m) throw Object.assign(new Error("Miembro no encontrado"), { status: 404 });
-    if (m.rol === "RESPONSABLE" && nuevo === "MIEMBRO" && MIEMBROS.filter((x) => x.rol === "RESPONSABLE").length === 1) {
-      throw Object.assign(
-        new Error("La PyME tiene que tener al menos un responsable activo: promove a otro miembro antes"),
-        { status: 409 }
-      );
+  if (p === "/api/auth/cuenta" && method === "DELETE") {
+    if (soyDueno() && MIEMBROS.length > 1) {
+      throw err("Sos el dueño de tu PyME y tiene otros miembros: transferí la propiedad antes de borrar tu cuenta.", 409, { codigo: "DUENO_CON_MIEMBROS" });
     }
-    m.rol = nuevo;
-    return { mensaje: "Rol actualizado", id_usuario: m.id_usuario, rol: nuevo };
+    return { mensaje: "Cuenta eliminada", viajes_cancelados: [], series_borradas: [], pymes_suspendidas: soyDueno() ? [1] : [] };
+  }
+  if (p === "/api/organizaciones/1" && method === "PUT") {
+    exigir("DUENO");
+    Object.assign(ORG, body, { actualizado_en: new Date().toISOString() });
+    return orgVista();
+  }
+  if (p === "/api/organizaciones/1") return orgVista();
+  if (p === "/api/organizaciones/1/miembros") {
+    if (soyDueno()) return MIEMBROS;
+    return MIEMBROS.map((m) => {
+      const sinContacto = { ...m };
+      delete sinContacto.email;
+      delete sinContacto.telefono;
+      return sinContacto;
+    });
+  }
+  const perm = p.match(/^\/api\/organizaciones\/1\/miembros\/(\d+)\/permisos$/);
+  if (perm && method === "PUT") {
+    exigir("DUENO");
+    const m = MIEMBROS.find((x) => x.id_usuario === Number(perm[1]));
+    if (!m) throw err("Miembro no encontrado", 404);
+    if (m.es_dueno) throw err("Al dueño no se le cambian los permisos: los tiene todos siempre", 400);
+    const lista = (body as { permisos: Permiso[] }).permisos;
+    const antes = { es_dueno: false, permisos: m.permisos_efectivos ?? [] };
+    m.permisos = PERMISOS.filter((x) => lista.includes(x));
+    m.permisos_efectivos = efectivos(m.permisos);
+    registrarHistorial("PERMISOS", m, antes, { es_dueno: false, permisos: m.permisos_efectivos });
+    return { mensaje: "Permisos actualizados", id_usuario: m.id_usuario, es_dueno: false, permisos: m.permisos, permisos_efectivos: m.permisos_efectivos };
+  }
+  if (p === "/api/organizaciones/1/transferir" && method === "POST") {
+    exigir("DUENO");
+    const id = (body as { id_usuario: number }).id_usuario;
+    const nuevo = MIEMBROS.find((x) => x.id_usuario === id);
+    if (!nuevo) throw err("Miembro no encontrado", 404);
+    if (nuevo.es_dueno) throw err("Ya sos el dueño de esta PyME", 400);
+    const anterior = MIEMBROS.find((x) => x.es_dueno)!;
+    const antesNuevo = { es_dueno: false, permisos: nuevo.permisos_efectivos ?? [] };
+    Object.assign(anterior, { es_dueno: false, rol: "MIEMBRO", permisos: [...PERMISOS], permisos_efectivos: [...PERMISOS] });
+    Object.assign(nuevo, { es_dueno: true, rol: "RESPONSABLE", permisos: [...PERMISOS], permisos_efectivos: [...PERMISOS] });
+    registrarHistorial("TRANSFERIR", nuevo, antesNuevo, { es_dueno: true, permisos: [...PERMISOS] });
+    registrarHistorial("TRANSFERIR", anterior, { es_dueno: true, permisos: [...PERMISOS] }, { es_dueno: false, permisos: [...PERMISOS] });
+    return { mensaje: "Propiedad transferida", id_organizacion: 1, id_dueno: nuevo.id_usuario, dueno_anterior: anterior.id_usuario };
+  }
+  if (p === "/api/organizaciones/1/permisos/historial") {
+    exigir("DUENO");
+    const q = new URLSearchParams(path.split("?")[1] ?? "");
+    const page = Math.max(1, Number(q.get("page") ?? 1));
+    const limit = Math.min(100, Math.max(1, Number(q.get("limit") ?? 20)));
+    return { page, limit, total: HISTORIAL.length, items: HISTORIAL.slice((page - 1) * limit, page * limit) };
   }
   const baja = p.match(/^\/api\/organizaciones\/1\/miembros\/(\d+)$/);
   if (baja && method === "DELETE") {
+    exigir("DUENO");
     const i = MIEMBROS.findIndex((x) => x.id_usuario === Number(baja[1]));
-    if (i < 0) throw Object.assign(new Error("Miembro no encontrado"), { status: 404 });
-    if (MIEMBROS[i].rol === "RESPONSABLE" && MIEMBROS.filter((x) => x.rol === "RESPONSABLE").length === 1) {
-      throw Object.assign(
-        new Error("La PyME tiene que tener al menos un responsable activo: promove a otro miembro antes"),
-        { status: 409 }
-      );
-    }
+    if (i < 0) throw err("Miembro no encontrado", 404);
+    if (MIEMBROS[i].es_dueno) throw err("Sos el dueño de esta PyME: transferí la propiedad antes de irte.", 409);
     const [m] = MIEMBROS.splice(i, 1);
+    registrarHistorial("SACAR", m, { es_dueno: false, permisos: m.permisos_efectivos ?? [] }, null);
     return { mensaje: "Miembro eliminado", id_usuario: m.id_usuario };
   }
   if (p === "/api/organizaciones/1/salir" && method === "POST") {
+    if (soyDueno()) throw err("Sos el dueño de esta PyME: transferí la propiedad antes de irte.", 409);
     return { mensaje: "Saliste de la PyME", id_organizacion: 1 };
+  }
+  if (p === "/api/organizaciones/1/analytics") {
+    exigir("ANALYTICS");
+    return analyticsMock(new URLSearchParams(path.split("?")[1] ?? ""));
   }
   const revocar = p.match(/^\/api\/organizaciones\/1\/invitaciones\/(\d+)$/);
   if (revocar && method === "DELETE") {
@@ -378,37 +517,85 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
     if (i >= 0) INVITACIONES.splice(i, 1);
     return { mensaje: "Invitacion revocada", id_invitacion: Number(revocar[1]) };
   }
-  if (p === "/api/organizaciones/1/invitaciones" && method === "GET") return INVITACIONES;
+  if (p === "/api/organizaciones/1/invitaciones" && method === "GET") {
+    exigir("DUENO", "CHOFERES");
+    return INVITACIONES.filter((x) => soyDueno() || x.tipo === "CHOFER");
+  }
   if (p === "/api/organizaciones/1/invitaciones" && method === "POST") {
-    const tipo = (body as { tipo: "MIEMBRO" | "CHOFER" }).tipo;
+    const b = body as { tipo: "MIEMBRO" | "CHOFER"; permisos?: Permiso[] };
+    const tipo = b.tipo;
+    if (tipo === "MIEMBRO") exigir("DUENO");
+    else exigir("CHOFERES");
+    if (tipo === "CHOFER" && b.permisos) throw err("permisos solo aplica a invitaciones de MIEMBRO", 400);
+    const permisos = tipo === "MIEMBRO" ? b.permisos ?? ["VER_VIAJES", "ANALYTICS"] : undefined;
     const id = 100 + INVITACIONES.length;
+    const letras = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    const codigo = Array.from({ length: 10 }, (_, i) => letras[(id * 7 + i * 13 + Date.now()) % letras.length]).join("");
     INVITACIONES.push({
       id_invitacion: id,
       tipo,
+      permisos,
       fecha_creacion: new Date().toISOString(),
       fecha_vencimiento: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
       creada_por: { id_usuario: 1, nombre: "Joaquín", apellido: "Test" },
     });
+    if (tipo === "MIEMBRO") registrarHistorial("INVITAR", null, null, { es_dueno: false, permisos: efectivos(permisos ?? []) });
     return {
       id_invitacion: id,
       tipo,
-      codigo: "GZ32F-JNQSR",
+      codigo: `${codigo.slice(0, 5)}-${codigo.slice(5)}`,
+      permisos,
       fecha_creacion: new Date().toISOString(),
       fecha_vencimiento: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
     };
   }
+  const vista = p.match(/^\/api\/organizaciones\/1\/choferes\/(\d+)\/desvinculacion$/);
+  if (vista) {
+    exigir("CHOFERES");
+    const id = Number(vista[1]);
+    if (!CHOFERES.some((c) => c.id_conductor === id)) throw err("No hay un vinculo activo con ese chofer", 404);
+    const suyos = VIAJES.filter((v) => v.id_conductor === id);
+    return {
+      viajes_a_cancelar: suyos.filter((v) => v.estado === "ASIGNADO" || v.estado === "CONFIRMADO").map((v) => v.id_viaje),
+      en_curso: suyos.find((v) => GRUPOS.en_curso.includes(v.estado))?.id_viaje ?? null,
+      series_a_borrar: SERIES.filter((x) => x.id_conductor === id && x.estado === "ACTIVA").map((x) => x.id_serie),
+    };
+  }
   const desv = p.match(/^\/api\/organizaciones\/1\/choferes\/(\d+)$/);
   if (desv && method === "DELETE") {
+    exigir("CHOFERES");
     const i = CHOFERES.findIndex((c) => c.id_conductor === Number(desv[1]));
-    if (i < 0) throw Object.assign(new Error("Chofer no encontrado"), { status: 404 });
+    if (i < 0) throw err("No hay un vinculo activo con ese chofer", 404);
+    const enCurso = VIAJES.find((v) => v.id_conductor === Number(desv[1]) && GRUPOS.en_curso.includes(v.estado));
+    if (enCurso) {
+      throw err("El chofer tiene un viaje en curso: cancelalo o esperá a que termine para desvincularlo.", 409, { en_curso: enCurso.id_viaje });
+    }
+    const viajes_cancelados = VIAJES.filter((v) => v.id_conductor === Number(desv[1]) && (v.estado === "ASIGNADO" || v.estado === "CONFIRMADO")).map((v) => {
+      v.estado = "CANCELADO";
+      v.causa_cancelacion = "DESVINCULACION";
+      return v.id_viaje;
+    });
     CHOFERES.splice(i, 1);
     const series_borradas = SERIES.filter((x) => x.id_conductor === Number(desv[1]) && x.estado === "ACTIVA").map((x) => {
       x.estado = "BORRADA";
       return x.id_serie;
     });
-    return { mensaje: "Chofer desvinculado", id_conductor: Number(desv[1]), viajes_cancelados: [], series_borradas };
+    return { mensaje: "Chofer desvinculado", id_conductor: Number(desv[1]), viajes_cancelados, series_borradas };
   }
-  if (p === "/api/organizaciones/1/choferes") return CHOFERES;
+  if (p === "/api/organizaciones/1/choferes") {
+    exigir("CHOFERES", "GESTIONAR_VIAJES");
+    return CHOFERES;
+  }
+
+  // Lecturas de viajes, lugares y series: VER_VIAJES. Todo lo que cambia algo: GESTIONAR_VIAJES y no
+  // estar suspendida (cancelar sigue permitido aunque esté suspendida).
+  if (/^\/api\/organizaciones\/1\/(viajes|lugares|series)/.test(p)) {
+    if (method === "GET") exigir("VER_VIAJES");
+    else {
+      exigir("GESTIONAR_VIAJES");
+      if (!/\/cancelar$/.test(p)) noSuspendida();
+    }
+  }
 
   if (p === "/api/organizaciones/1/lugares" && method === "GET") {
     return LUGARES.filter((l) => l.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -537,10 +724,16 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
   if (p === "/api/organizaciones/1/viajes/estimar-precio" && method === "POST") {
     const b = body as EstimarPrecioBody;
     const d = desgloseMock(b, b.paradas.length, b.paradas.some((x) => x.acceso === "ESCALERA"));
+    const inicio = b.fecha_programada ?? new Date().toISOString();
+    const paradas = paradasDelBody(0, inicio, b.paradas);
+    // Pisos: más tiempo de peón por escalera que por ascensor (sólo para que el MOCK se mueva).
+    const extraPisos = b.paradas.reduce((s, x) => s + (x.pisos ?? 0) * (x.acceso === "ESCALERA" ? 10 : x.acceso === "ASCENSOR" ? 4 : 0), 0) / 60;
+    const t = tiemposViaje(paradas);
+    const estimado = { ...t, peon_horas: t.peon_horas + extraPisos, total_horas: t.total_horas + extraPisos, horas_precio: t.manejo_horas, inicio_estimado: inicio, fin_estimado: plus(inicio, Math.round((t.total_horas + extraPisos) * 60)) };
     return {
-      version_precio: 2, zona: "CABA", total: d.total, bajo: d.bajo, alto: d.alto, desglose: d,
+      version_precio: 3, zona: "CABA", total: d.total, bajo: d.bajo, alto: d.alto, desglose: d,
       peajes: { pyme: b.peajes_estimados ?? null, google: null, google_ida: null, usados: d.peajes, fuente: d.fuente_peajes, incompleto: null, error: false },
-      estimado: tiemposViaje(paradasDelBody(0, b.fecha_programada ?? new Date().toISOString(), b.paradas)),
+      estimado,
     };
   }
   if (p === "/api/organizaciones/1/viajes/precio-pagado/pendientes") {
@@ -576,6 +769,7 @@ export function pymeMock(path: string, method: string, body?: unknown): unknown 
         throw err(`Solo se puede editar un viaje ASIGNADO o CONFIRMADO; este esta en estado ${v.estado}`, 400);
       }
       const b = body as EdicionViajePyme;
+      if (Object.keys(b).length === 0) throw err("Mandá al menos un campo para editar (paradas, fecha_programada, motivo o descripcion)", 400);
       validarTextos(b, true);
       // Estado resultante: el viaje tiene que quedar con motivo y descripción.
       if (b.motivo === undefined && !v.motivo) throw err("El viaje no tiene motivo: completalo para poder editarlo", 400);
@@ -750,5 +944,98 @@ function paraChofer(v: ViajePyme): ViajePyme {
 }
 
 export function esRutaPymeMock(path: string): boolean {
-  return /^\/api\/(organizaciones|invitaciones|choferes)(\/|\?|$)/.test(path);
+  return /^\/api\/(organizaciones|invitaciones|choferes)(\/|\?|$)/.test(path) || /^\/api\/auth\/(perfil|cuenta)$/.test(path);
+}
+
+// ── Analytics (MOCK) ────────────────────────────────────────────────────
+
+const DIA_MS = 86400_000;
+const isoDia = (d: Date) => d.toISOString().slice(0, 10);
+const desdeIso = (s: string) => new Date(`${s}T12:00:00Z`);
+
+/** Número "aleatorio" estable para una fecha, así el gráfico no cambia en cada render. */
+function semilla(s: string, max: number) {
+  let h = 0;
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 9973;
+  return h % (max + 1);
+}
+
+function resumenRango(desde: Date, hasta: Date) {
+  let solicitados = 0, finalizados = 0, gasto = 0, cancelados = 0, aTiempo = 0, iniciados = 0;
+  const hoy = new Date();
+  for (let d = new Date(desde); d <= hasta; d = new Date(d.getTime() + DIA_MS)) {
+    const k = isoDia(d);
+    const n = semilla(k, 5);
+    solicitados += n;
+    const pasado = d <= hoy;
+    const f = pasado ? Math.max(0, n - semilla(`${k}c`, 1)) : 0;
+    finalizados += f;
+    cancelados += pasado && n > 3 ? 1 : 0;
+    iniciados += f;
+    aTiempo += Math.max(0, f - semilla(`${k}t`, 1));
+    gasto += f * (110000 + semilla(`${k}g`, 8) * 9000);
+  }
+  return { solicitados, finalizados, cancelados, gasto, aTiempo, iniciados };
+}
+
+function analyticsMock(q: URLSearchParams): AnalyticsPyme {
+  const hoy = new Date();
+  const mesIni = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1, 12));
+  const mesFin = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() + 1, 0, 12));
+  const todo = q.has("hasta") && !q.has("desde");
+  const desde = q.get("desde") ? desdeIso(q.get("desde")!) : todo ? desdeIso("2026-09-28") : mesIni;
+  const hasta = q.get("hasta") ? desdeIso(q.get("hasta")!) : todo ? new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate(), 12)) : mesFin;
+  const dias = Math.round((hasta.getTime() - desde.getTime()) / DIA_MS) + 1;
+  const agrupar = (q.get("agrupar") as AnalyticsPyme["rango"]["agrupar"]) ?? (dias <= 14 ? "dia" : dias <= 92 ? "semana" : "mes");
+
+  const evolucion: AnalyticsPyme["evolucion"] = [];
+  let ini = new Date(desde);
+  while (ini <= hasta) {
+    let fin: Date;
+    if (agrupar === "dia") fin = new Date(ini);
+    else if (agrupar === "semana") fin = new Date(Math.min(ini.getTime() + 6 * DIA_MS, hasta.getTime()));
+    else fin = new Date(Math.min(Date.UTC(ini.getUTCFullYear(), ini.getUTCMonth() + 1, 0, 12), hasta.getTime()));
+    const r = resumenRango(ini, fin);
+    const dd = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    const etiqueta = agrupar === "dia" ? dd(ini) : agrupar === "semana" ? `${dd(ini)}–${dd(fin)}` : ini.toLocaleDateString("es-AR", { month: "short", year: "numeric", timeZone: "UTC" });
+    evolucion.push({ desde: isoDia(ini), hasta: isoDia(fin), etiqueta, solicitados: r.solicitados, finalizados: r.finalizados, gasto: r.gasto });
+    ini = new Date(fin.getTime() + DIA_MS);
+  }
+
+  const r = resumenRango(desde, hasta);
+  const pendientes = Math.max(0, r.solicitados - r.finalizados - r.cancelados);
+  const punt = (x: typeof r) => ({ iniciados: x.iniciados, A_TIEMPO: x.aTiempo, TARDE: x.iniciados - x.aTiempo, MUY_TARDE: 0, SIN_DATO: 0 });
+  const anteriorHasta = new Date(desde.getTime() - DIA_MS);
+  const anteriorDesde = new Date(anteriorHasta.getTime() - (dias - 1) * DIA_MS);
+  const ra = resumenRango(anteriorDesde, anteriorHasta);
+  const conVer = MOCK_ES_DUENO || MOCK_PERMISOS.includes("VER_VIAJES");
+  const extremo = (monto: number, origen: string, destino: string, id_viaje: number) =>
+    r.finalizados === 0 ? null : { monto, fecha: desde.toISOString(), zona: "CABA", ...(conVer ? { id_viaje, origen, destino } : {}) };
+
+  return {
+    id_organizacion: 1,
+    rango: { desde: todo ? null : isoDia(desde), hasta: isoDia(hasta), todo, agrupar, dias, zona_horaria: "America/Argentina/Buenos_Aires", criterio: "fecha_programada" },
+    total_gastado: r.gasto,
+    costo_promedio: r.finalizados ? Math.round(r.gasto / r.finalizados) : null,
+    solicitados: r.solicitados,
+    finalizados: r.finalizados,
+    cancelados: r.cancelados,
+    tasa_cancelacion: r.solicitados ? Math.round((r.cancelados / r.solicitados) * 1000) / 1000 : null,
+    puntualidad: punt(r),
+    por_estado: { ASIGNADO: Math.ceil(pendientes * 0.6), CONFIRMADO: Math.floor(pendientes * 0.4), FINALIZADO: r.finalizados, CANCELADO: r.cancelados, RECHAZADO: r.solicitados > 20 ? 1 : 0, VENCIDO: r.solicitados > 30 ? 1 : 0 },
+    duracion_promedio_min: r.finalizados ? 121 : null,
+    duracion_viajes_medidos: r.finalizados,
+    evolucion,
+    flete_mas_caro: extremo(190000, "Barracas, CABA", "Parque Industrial Pilar", 1612),
+    flete_mas_barato: extremo(71000, "Av. Corrientes 1234, CABA", "Av. Warnes 1840, CABA", 1590),
+    periodo_anterior: todo
+      ? null
+      : {
+          desde: isoDia(anteriorDesde), hasta: isoDia(anteriorHasta), total_gastado: ra.gasto,
+          costo_promedio: ra.finalizados ? Math.round(ra.gasto / ra.finalizados) : null,
+          solicitados: ra.solicitados, finalizados: ra.finalizados, cancelados: ra.cancelados,
+          tasa_cancelacion: ra.solicitados ? Math.round((ra.cancelados / ra.solicitados) * 1000) / 1000 : null,
+          puntualidad: punt(ra),
+        },
+  };
 }

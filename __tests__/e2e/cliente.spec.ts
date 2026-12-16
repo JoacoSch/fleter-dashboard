@@ -16,17 +16,17 @@ function juntarErrores(page: Page): string[] {
 
 async function login(page: Page) {
   await page.goto("/login");
-  await page.locator("#email").fill("joaco@fleter.com");
-  await page.locator("#password").fill("cualquier-cosa");
+  await page.getByLabel("Email").fill("joaco@fleter.com");
+  await page.getByLabel("Contraseña").fill("cualquier-cosa");
   await page.getByRole("button", { name: "Ingresar" }).click();
   await expect(page).toHaveURL("/panel");
 }
 
-const PANTALLAS = [
-  { ruta: "/panel", titulo: "Analytics" },
+const PANTALLAS: { ruta: string; titulo: string | RegExp }[] = [
+  { ruta: "/panel", titulo: /^Resumen · / },
   { ruta: "/viajes", titulo: "Viajes" },
   { ruta: "/facturacion", titulo: "Facturación" },
-  { ruta: "/pedir-viaje", titulo: "Pedir un viaje" },
+  { ruta: "/pedir-viaje", titulo: "Asignar un viaje" },
   { ruta: "/perfil", titulo: "Perfil" },
 ];
 
@@ -35,7 +35,7 @@ for (const { ruta, titulo } of PANTALLAS) {
     const errores = juntarErrores(page);
     await login(page);
     await page.goto(ruta);
-    await expect(page.getByRole("heading", { name: titulo, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: titulo, exact: typeof titulo === "string" })).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(errores).toEqual([]);
   });
@@ -46,12 +46,13 @@ test("Viajes → detalle de un viaje", async ({ page }) => {
   await login(page);
   await page.goto("/viajes");
 
-  const link = page.locator('a[href^="/viajes/"]').first();
-  await expect(link).toBeVisible();
-  const href = await link.getAttribute("href");
-  await link.click();
+  // Las filas de la lista navegan con onClick (la barra lateral con viajes recientes ya no existe).
+  await page.waitForLoadState("networkidle");
+  const fila = page.locator(".trip-row:not(.trip-row--header)").first();
+  await expect(fila).toBeVisible();
+  await fila.click();
 
-  await expect(page).toHaveURL(href!);
+  await expect(page).toHaveURL(/\/viajes\/\d+$/);
   await expect(page.getByText("Chofer", { exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(errores).toEqual([]);

@@ -3610,7 +3610,9 @@ Miembros **activos** de la PyME, del más antiguo al más nuevo.
 
 ---
 
-### PUT /api/organizaciones/:id/miembros/:idUsuario/rol
+### PUT /api/organizaciones/:id/miembros/:idUsuario/rol — ELIMINADO
+
+> **Ya no existe** (12-2026): lo reemplazan los permisos por miembro. Ver [Permisos, dueño, suscripción, analytics y cuenta](#permisos-dueño-suscripción-analytics-y-cuenta-12-2026). Queda abajo como referencia histórica.
 
 Promueve (`MIEMBRO` → `RESPONSABLE`) o degrada (`RESPONSABLE` → `MIEMBRO`) a un miembro. Un
 responsable se puede degradar a sí mismo, salvo que sea el último. Pedir el rol que ya tiene es un
@@ -6699,3 +6701,761 @@ Este mismo formato se usa en los cuatro lugares donde la ruta viaja al front:
 La ruta se calcula y cachea al **crear** el viaje. `ruta_planeada` puede ser `null` si Google
 Maps falló en la creación (se reintenta en el primer ping GPS, ya con el viaje iniciado) o si el
 viaje ya terminó y se limpió el cache. El evento `ruta:recalculada` reemplaza esta ruta cuando el conductor se desvía.
+
+---
+
+## Permisos, dueño, suscripción, analytics y cuenta (12-2026)
+
+> Copiado tal cual de `API.md` del back (`SamuelNakab/nombre-proyecto-back`, rama `main`, commit `1cab0b8`
+> del 11-12-2026), que es la fuente de verdad. Lo usa el rediseño de la web de la PyME
+> (`docs/CAMBIOS-REDISENO-12-2026.md`). Donde esta sección y lo de arriba no coinciden, vale esta.
+> En particular: **`PUT /miembros/:idUsuario/rol` ya no existe** (lo reemplazan los permisos), y
+> `GET /api/auth/me` trae `es_dueno`, `mis_permisos` y `suscripcion` en `organizacion`.
+
+### DELETE /api/auth/cuenta
+
+Borra la cuenta del usuario autenticado. **Inmediato e irreversible.** Lo exigen las tiendas (Apple y
+Google Play) para apps con registro.
+
+**Autenticación:** Requerida, con el token **no revocado** (se consulta a Firebase) y la sesión iniciada
+hace **5 minutos o menos** (`auth_time` del token; `REAUTENTICAR_SEGUNDOS`, default 300). Si no, el front
+le pide que vuelva a iniciar sesión (contraseña, Google o Apple) y reintenta.
+
+**Body:** Ninguno
+
+**Qué hace:**
+- **Chofer:** se desvincula de todas sus PyMEs (como `DELETE /api/choferes/mis-organizaciones/:id`: sus
+  viajes no iniciados se cancelan con causa `DESVINCULACION` y sus series pasan a `BORRADA`).
+- **Miembro de una PyME (no dueño):** se va de la PyME.
+- **Dueño único de su PyME:** la PyME queda **SUSPENDIDA y sin dueño** (los datos quedan): se revocan
+  sus códigos pendientes, se desvinculan sus choferes (con lo que se cancelan sus viajes no iniciados) y
+  se cancelan las series activas.
+- La cuenta de Firebase se **borra** y se cortan sus sockets. En la base el usuario queda **anonimizado**:
+  en los viajes, historiales y miembros aparece como `nombre: "Usuario"`, `apellido: "eliminado"`, sin
+  email, DNI, teléfono, licencia ni datos de empresa. Los viajes siguen en el historial de la PyME.
+
+**Respuesta exitosa — 200:**
+```json
+{
+  "mensaje": "Cuenta eliminada",
+  "viajes_cancelados": [120, 121],
+  "series_borradas": [4],
+  "pymes_suspendidas": [7]
+}
+```
+
+**Errores posibles (en este orden):**
+| Status | Body | Causa |
+|--------|------|-------|
+| 401 | `{ "error": "Token no proporcionado" }` / `{ "error": "Token invalido o expirado" }` | Sin token, vencido o revocado |
+| 404 | `{ "error": "Usuario no registrado", "codigo": "USUARIO_NO_REGISTRADO", ... }` | La cuenta no está registrada (o ya se borró) |
+| 401 | `{ "error": "Por seguridad, volvé a iniciar sesión para confirmar que sos vos.", "codigo": "REAUTENTICAR" }` | La sesión se inició hace más de 5 minutos |
+| 403 | `{ "error": "Esta cuenta no se puede borrar desde la app: escribinos a soporte." }` | ADMIN o GERENTE |
+| 409 | `{ "error": "Tenés un viaje en curso: terminalo antes de borrar tu cuenta.", "codigo": "VIAJE_EN_CURSO", "en_curso": 120 }` | Chofer con un viaje en curso |
+| 409 | `{ "error": "Sos el dueño de tu PyME y tiene otros miembros: transferí la propiedad antes de borrar tu cuenta.", "codigo": "DUENO_CON_MIEMBROS" }` | Dueño con otros miembros activos |
+| 409 | `{ "error": "Tu PyME tiene un viaje en curso: esperá a que termine o cancelalo antes de borrar tu cuenta.", "codigo": "VIAJE_EN_CURSO", "en_curso": 120 }` | Dueño único con un viaje en curso en la PyME |
+| 409 | `{ "error": "Algo cambió mientras se borraba tu cuenta: probá de nuevo." }` | Carrera (un código canjeado o dos DELETE a la vez) |
+
+---
+
+### POST /api/auth/registro-gerente
+
+> **Dormido (Paso 2).** Con `MARKETPLACE_HABILITADO` en `false` (default) responde
+> `404 { "error": "No encontrado" }`, con o sin token. El viaje nuevo es el de PyME: ver
+> [Viaje interno](#viaje-interno--la-pyme-asigna-el-chofer-confirma-paso-2).
+
+Crea una cuenta de gerente y la empresa asociada en una sola operación.
+
+**Autenticación:** No requerida
+
+**Body:**
+```json
+{
+  "nombre": "string (requerido)",
+  "apellido": "string (requerido)",
+  "dni": "string 7-9 dígitos (requerido)",
+  "email": "string email válido (requerido)",
+  "contrasena": "string mínimo 6 caracteres (requerido)",
+  "telefono": "string (opcional)",
+  "cuit_empresa": "string 11-13 caracteres (requerido)",
+  "nombre_empresa": "string (requerido)"
+}
+```
+
+**Respuesta exitosa — 201:**
+```json
+{
+  "mensaje": "Registrado correctamente",
+  "id_usuario": 12
+}
+```
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 400 | `{ "error": "mensaje de validación" }` | Campo faltante o inválido |
+| 409 | `{ "error": "El email ya esta registrado" }` | Email duplicado en Firebase |
+| 409 | `{ "error": "El DNI ya esta registrado" }` | DNI duplicado en DB |
+
+---
+
+### POST /api/auth/login
+
+Verifica que el usuario autenticado por Firebase existe en la DB.
+**No autentica credenciales** — eso lo hace Firebase en el cliente.
+
+**Autenticación:** Requerida
+
+**Body:** Ninguno
+
+**Respuesta exitosa — 200:**
+```json
+{
+  "id_usuario": 1,
+  "nombre": "Juan",
+  "apellido": "Pérez",
+  "email": "juan@example.com",
+  "rol": "CLIENTE"
+}
+```
+
+`rol` puede ser: `CLIENTE`, `CONDUCTOR`, `GERENTE`, `ADMIN`
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 401 | `{ "error": "Token no proporcionado" }` | Header Authorization ausente |
+| 401 | `{ "error": "Token invalido o expirado" }` | JWT inválido o vencido |
+| 404 | `{ "error": "Usuario no registrado", "codigo": "USUARIO_NO_REGISTRADO", "email": "ana@gmail.com" }` | Token válido pero sin registro en DB (p. ej. primer login con Google / Apple): completar el registro con token. `email` = el del token (o `null`). Lo devuelve **cualquier** ruta autenticada |
+
+---
+
+### GET /api/auth/me
+
+Retorna el perfil completo del usuario autenticado.
+
+**Autenticación:** Requerida
+
+**Respuesta exitosa — 200:**
+```json
+{
+  "id_usuario": 1,
+  "firebase_uid": "abc123xyz",
+  "nombre": "Juan",
+  "apellido": "Pérez",
+  "dni": "12345678",
+  "email": "juan@example.com",
+  "telefono": "+5491112345678",
+  "rol": "CLIENTE",
+  "fecha_registro": "2026-04-28T00:00:00.000Z",
+  "organizacion": {
+    "id_organizacion": 1,
+    "nombre": "Distribuidora Norte",
+    "estado": "TRIAL",
+    "rol": "RESPONSABLE",
+    "es_dueno": true,
+    "mis_permisos": ["VER_VIAJES", "GESTIONAR_VIAJES", "ANALYTICS", "CHOFERES"]
+  }
+}
+```
+
+**Campos de identidad (Paso 1)** — se suman a los de siempre, que no cambian:
+
+| Rol de la cuenta | Campo extra | Valor |
+|---|---|---|
+| `CLIENTE` | `organizacion` | Su PyME activa `{ id_organizacion, nombre, estado, rol, es_dueno, mis_permisos }` (`mis_permisos`: los [permisos](#dueño-y-permisos) efectivos; `rol` derivado: el dueño es `RESPONSABLE` y el resto `MIEMBRO`), o **`null`** si todavía no pertenece a ninguna (huérfano: solo puede [crear una PyME](#post-apiorganizaciones) o [canjear un código](#post-apiinvitacionescanjear)). |
+| `CONDUCTOR` | `organizaciones` | Lista de sus PyMEs activas `[{ id_organizacion, nombre }]`; `[]` si no tiene vínculos. |
+| `GERENTE`, `ADMIN` | — | Sin cambios. |
+
+Ejemplo de un `CONDUCTOR`:
+```json
+{
+  "id_usuario": 12,
+  "firebase_uid": "nriYJKZNZofnGaZmfVnh8raMbMt1",
+  "nombre": "Carlos",
+  "apellido": "Gómez",
+  "dni": "30123456",
+  "email": "carlos@example.com",
+  "telefono": "+5491189350006",
+  "rol": "CONDUCTOR",
+  "fecha_registro": "2026-10-03T22:19:30.000Z",
+  "organizaciones": [
+    { "id_organizacion": 1, "nombre": "Distribuidora Norte" }
+  ]
+}
+```
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 401 | `{ "error": "Token no proporcionado" }` | Header Authorization ausente |
+| 401 | `{ "error": "Token invalido o expirado" }` | JWT inválido o vencido |
+| 404 | `{ "error": "Usuario no registrado" }` | Token válido pero sin registro en DB |
+
+---
+
+### Dueño y permisos
+
+> **Cambio de contrato (Dueño y permisos).**
+> - **Web — rompe:** sin el permiso, los endpoints de viajes / lugares / series / choferes /
+>   invitaciones dan `403` (un miembro invitado con el default **no** puede pedir viajes);
+>   `PUT /:id` es solo del dueño; `GET /:id` no trae los datos fiscales a quien no es dueño ni
+>   gestiona viajes; `email` / `telefono` de los miembros solo para el dueño; `GET /invitaciones`
+>   filtra por tipo (o `403`); el dueño no puede irse ni sacarse (`409`, reemplaza a "último
+>   responsable"); desvincular un chofer con un viaje en curso da `409` (antes lo cancelaba); un miembro
+>   sin `VER_VIAJES` deja de recibir eventos de viajes. **Eliminado:** `PUT /:id/miembros/:idUsuario/rol`
+>   (`404`) y los mensajes "Solo un responsable...".
+> - **Web — nuevo:** `es_dueno`, `mis_permisos` y `dueno` en `GET /:id` y en `/me`; `es_dueno`,
+>   `permisos` y `permisos_efectivos` en los miembros; `PUT /miembros/:idUsuario/permisos`;
+>   `POST /transferir`; `GET /permisos/historial`; `GET /analytics`; vista previa de la desvinculación;
+>   `permisos` en las invitaciones de miembro; evento `organizacion:permisos_actualizados`.
+>   `mi_rol` / `rol` siguen (derivados).
+> - **Mobile (chofer) — rompe:** `DELETE /api/choferes/mis-organizaciones/:id` con un viaje en curso con esa
+>   PyME → `409 { error, en_curso }`. **Nuevo:** `GET /api/choferes/mis-organizaciones/:id/desvinculacion`.
+>   Nada más cambia para el chofer.
+
+**Todo se decide en el backend y todo está DENEGADO POR DEFECTO.** El front usa `es_dueno` y
+`mis_permisos` solo para mostrar u ocultar botones: aunque el front se equivoque, el backend responde
+`403` (lee la membresía y el dueño de la base en cada pedido; nunca del token).
+
+**Dueño.** Cada PyME tiene **exactamente un dueño**: quien la crea. Tiene todos los permisos siempre (no
+se le pueden quitar) y es el único que puede: dar y quitar permisos, invitar y sacar miembros, editar los
+datos de la PyME (nombre, CUIT, razón social, dirección, factura A por defecto), ver el historial de
+permisos y [transferir la propiedad](#post-apiorganizacionesidtransferir). El dueño **no puede irse ni
+sacarse a sí mismo**: primero transfiere. Es también quien va a gestionar la suscripción (Paso 5).
+
+**Permisos** (lista cerrada; cualquier otro valor → `400`):
+
+| Permiso | Qué habilita |
+|---|---|
+| `VER_VIAJES` | Todo lo de viajes **sin cambiar nada**: listas, detalle, seguimiento en vivo (mapa, ETA, costo en vivo), estado, tiempos y precios estimados y reales, lugares y series en lectura, remito, leer el precio pagado y los pendientes de feedback. Y recibir los **eventos de viajes** por socket. |
+| `GESTIONAR_VIAJES` | Todo lo que cambia algo: pedir, editar, reasignar, cancelar y finalizar viajes; crear / editar / borrar lugares; crear y cancelar series; `estimar-precio`; cargar el precio pagado; listar los choferes y sus vehículos (para asignar). **Incluye `VER_VIAJES` siempre.** |
+| `ANALYTICS` | [`GET /api/organizaciones/:id/analytics`](#get-apiorganizacionesidanalytics) (solo agregados; no hace falta `VER_VIAJES`). |
+| `CHOFERES` | Generar, listar y revocar códigos de **CHOFER**; listar los choferes vinculados; desvincular (con vista previa). |
+| _(ninguno)_ | Solo `GET /:id` (nombre de la PyME y quién es el dueño) y `GET /:id/miembros`. Nada más. |
+
+- `mis_permisos` (y `permisos_efectivos`) son los **efectivos**: el dueño tiene los 4; quien tiene
+  `GESTIONAR_VIAJES` tiene también `VER_VIAJES`.
+- Un miembro nuevo entra con los permisos que eligió el dueño al invitar (por defecto `VER_VIAJES` +
+  `ANALYTICS`). Una invitación creada antes de este cambio entra **sin permisos**.
+- `mi_rol` / `rol` se mantienen por compatibilidad, **derivados**: el dueño es `RESPONSABLE` y el resto
+  `MIEMBRO`. No usarlos para decidir nada: usar `es_dueno` y `mis_permisos`.
+
+| Ruta (`/api/organizaciones/:id...`) | Requisito |
+|---|---|
+| `GET /` · `GET /miembros` · `POST /salir` | cualquier miembro (el dueño no puede irse) |
+| `PUT /` · `PUT /miembros/:idUsuario/permisos` · `DELETE /miembros/:idUsuario` · `POST /transferir` · `GET /permisos/historial` | dueño |
+| `POST /invitaciones` | `MIEMBRO`: dueño · `CHOFER`: `CHOFERES` |
+| `GET /invitaciones` · `DELETE /invitaciones/:idInv` | dueño o `CHOFERES` (cada uno ve / revoca solo sus tipos) |
+| `GET /choferes` | `CHOFERES` o `GESTIONAR_VIAJES` |
+| `GET /choferes/:idConductor/desvinculacion` · `DELETE /choferes/:idConductor` | `CHOFERES` |
+| `GET /analytics` | `ANALYTICS` |
+| `GET` de viajes, costo-acumulado, remito, precio-pagado (y pendientes), lugares y series | `VER_VIAJES` |
+| `POST`/`PUT` de viajes, estimar-precio, reasignar, cancelar, finalizar, precio-pagado; lugares (crear / editar / borrar); series (crear / cancelar) | `GESTIONAR_VIAJES` |
+
+**403 por falta de permiso** (además de `"No perteneces a esta PyME"`):
+
+| Body | Falta |
+|---|---|
+| `{ "error": "Solo el dueño de la PyME puede hacer esto" }` | ser el dueño |
+| `{ "error": "No tenés permiso para ver los viajes de esta PyME" }` | `VER_VIAJES` |
+| `{ "error": "No tenés permiso para gestionar los viajes de esta PyME" }` | `GESTIONAR_VIAJES` |
+| `{ "error": "No tenés permiso para ver los analytics de esta PyME" }` | `ANALYTICS` |
+| `{ "error": "No tenés permiso para gestionar los choferes de esta PyME" }` | `CHOFERES` |
+
+**Cambios de permisos en vivo.** Cuando cambian los permisos, el dueño o la membresía de un usuario, el
+REST se corta (o se habilita) en su **próximo pedido**, y todos sus sockets entran o salen **al
+instante** de la sala de viajes de la PyME. Además recibe por su sala personal:
+
+```json
+{ "evento": "organizacion:permisos_actualizados", "data": { "id_organizacion": 1, "es_dueno": false, "permisos": ["VER_VIAJES", "ANALYTICS"] } }
+```
+o `{ "id_organizacion": 1, "miembro": false }` si dejó de ser miembro (lo sacaron o se fue). Llega al
+crear la PyME, al canjear un código, al cambiar permisos, al transferir (a los dos), al sacar o irse y
+cuando el admin reasigna el dueño. Lo recomendado es releer `GET /api/organizaciones/:id`.
+
+**Invariantes que garantiza el backend** (también bajo requests simultáneas):
+- Una cuenta `CLIENTE` tiene **una sola PyME activa** a la vez. Dos canjes a la vez, o crear una PyME
+  mientras canjea, nunca la dejan en dos: gana uno y el otro recibe `409`.
+- Toda PyME tiene **siempre exactamente un dueño activo**. Dos transferencias a la vez: una `200`, la
+  otra `409` (o `403` si ya no era dueño al llegar). El dueño no se puede ir ni sacar (`409`).
+- Un código se usa **una sola vez**. Dos usuarios con el mismo código a la vez: uno `200`, el otro
+  `400 "Codigo invalido"`.
+- El **CUIT** es único entre PyMEs (se compara normalizado: `30-71234567-1` = `30712345671`).
+- Las operaciones del dueño se re-chequean dentro de su transacción: si mientras tanto dejó de ser dueño
+  (otra transferencia, el admin), responden `409 { "error": "Ya no sos el dueño de esta PyME: la propiedad cambió mientras se procesaba tu pedido" }`.
+
+**Códigos de invitación.** 10 caracteres sin ambiguos (sin `0`/`O` ni `1`/`I`/`L`), mostrados como
+`XXXXX-XXXXX`. El código en claro se devuelve **una única vez**, al crearlo: el backend solo guarda
+un hash, así que no hay forma de volver a verlo (si se pierde, se revoca y se genera otro). Los permisos
+de una invitación de miembro quedan guardados con ella y no se pueden cambiar. Vence a las
+72 h (`INVITACION_VIGENCIA_HORAS`), es de un solo uso y se puede revocar. Al canjear se ignoran
+guiones, espacios y mayúsculas. Si el servidor no tiene configurado el secreto de invitaciones, los
+cuatro endpoints de invitaciones (crear, listar, revocar, canjear) responden
+`503 { "error": "Las invitaciones no estan disponibles en este momento" }`.
+
+**Errores comunes a todo `/api/organizaciones`:**
+
+| Status | Body | Causa |
+|--------|------|-------|
+| 401 | `{ "error": "Token no proporcionado" }` / `{ "error": "Token invalido o expirado" }` | Sin token o token inválido |
+| 403 | `{ "error": "Acceso denegado" }` | La cuenta no es `CLIENTE` (p. ej. un `CONDUCTOR`) |
+| 400 | `{ "error": "id de PyME invalido" }` | `:id` no es un entero positivo |
+| 403 | `{ "error": "No perteneces a esta PyME" }` | No tenés membresía activa en `:id` (mismo error exista o no la PyME) |
+| 403 | ver la tabla de arriba | Te falta el permiso (o ser el dueño) |
+
+---
+
+### POST /api/organizaciones
+
+Crea una PyME. Quien la crea queda como **dueño** en la misma operación.
+
+**Autenticación:** Requerida — rol `CLIENTE` **sin PyME activa**.
+
+**Body:**
+```json
+{
+  "nombre": "string (requerido)",
+  "cuit": "string (requerido, con o sin guiones)",
+  "razon_social": "string (opcional)",
+  "direccion": "string (opcional)"
+}
+```
+
+**Respuesta exitosa — 201:**
+```json
+{
+  "id_organizacion": 1,
+  "nombre": "Distribuidora Norte",
+  "estado": "TRIAL",
+  "creado_en": "2026-10-03T22:19:38.120Z",
+  "dueno": { "id_usuario": 9, "nombre": "Laura", "apellido": "Pérez" },
+  "es_dueno": true,
+  "mis_permisos": ["VER_VIAJES", "GESTIONAR_VIAJES", "ANALYTICS", "CHOFERES"],
+  "mi_rol": "RESPONSABLE",
+  "cuit": "30968935077",
+  "razon_social": "Distribuidora Norte SRL",
+  "direccion": "Av. Siempreviva 742",
+  "factura_a_por_defecto": null,
+  "actualizado_en": "2026-10-03T22:19:38.120Z"
+}
+```
+- `cuit` vuelve **normalizado** (sin guiones ni espacios).
+- `estado`: `TRIAL` | `ACTIVA` | `SUSPENDIDA`. Toda PyME nueva arranca en `TRIAL` con 30 días de
+  prueba (`prueba_hasta`). Ver **Suscripción** abajo.
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 400 | `{ "error": "nombre es requerido" }` | Falta `nombre` o está vacío |
+| 400 | `{ "error": "cuit es requerido" }` | Falta `cuit` |
+| 400 | `{ "error": "CUIT con formato invalido: deben ser 11 digitos" }` | Después de sacar guiones y espacios no quedan 11 dígitos |
+| 400 | `{ "error": "CUIT con digito verificador invalido" }` | El dígito verificador no coincide |
+| 403 | `{ "error": "Acceso denegado" }` | La cuenta no es `CLIENTE` |
+| 409 | `{ "error": "Ya perteneces a una PyME" }` | El usuario ya tiene una PyME activa |
+| 409 | `{ "error": "Ya existe una PyME con ese CUIT" }` | Otra PyME tiene ese CUIT |
+
+---
+
+### Suscripción de la PyME (07-12-2026)
+
+`GET /api/organizaciones/:id` y `GET /api/auth/me` (en `organizacion`) traen `suscripcion`. Lo ven
+todos los miembros (para el cartel de "te quedan N días"):
+
+```json
+"suscripcion": {
+  "estado": "TRIAL",
+  "vence_en": "2027-01-06T15:00:00.000Z",
+  "dias_restantes": 5,
+  "en_gracia": false,
+  "gracia_hasta": "2027-01-09T15:00:00.000Z",
+  "aviso": true,
+  "puede_operar": true,
+  "motivo_suspension": null,
+  "suspendida_en": null
+}
+```
+- `vence_en` `null` = no vence (PyMEs habilitadas sin fecha y las creadas antes de la suscripción).
+- `aviso` = mostrar el cartel (7 días antes o menos, y durante la gracia).
+- `en_gracia`: ya venció pero opera igual hasta `gracia_hasta` (3 días). Después queda `SUSPENDIDA`
+  con `motivo_suspension: "VENCIMIENTO"`.
+- `SUSPENDIDA`: `puede_operar: false`. Ve todo, pero crear / editar / reasignar viajes, crear
+  series y crear / editar lugares dan **403** con
+  `{ "error": "...", "codigo": "PYME_SUSPENDIDA", "motivo": "VENCIMIENTO" | "ADMIN" | "CUENTA_ELIMINADA", "suscripcion": {...} }`.
+  Los viajes en curso terminan normal y cancelar sigue permitido.
+- WebSocket `organizacion:suscripcion_actualizada` (sala de viajes de la PyME) cuando el admin la
+  cambia: `{ "id_organizacion": 3, "suscripcion": {...} }`.
+
+### GET /api/organizaciones/:id
+
+Datos de la PyME.
+
+**Autenticación:** Requerida — cualquier miembro activo (aun sin permisos).
+
+**Respuesta exitosa — 200:** mismo objeto que en la creación, con `es_dueno`, `mis_permisos` y `mi_rol`
+de quien pregunta. **Los datos fiscales** (`cuit`, `razon_social`, `direccion`,
+`factura_a_por_defecto`, `actualizado_en`) **solo vienen para el dueño y para quien tiene
+`GESTIONAR_VIAJES`**; para el resto esas claves no vienen:
+```json
+{
+  "id_organizacion": 1,
+  "nombre": "Distribuidora Norte",
+  "estado": "TRIAL",
+  "creado_en": "2026-10-03T22:19:38.120Z",
+  "dueno": { "id_usuario": 9, "nombre": "Laura", "apellido": "Pérez" },
+  "es_dueno": false,
+  "mis_permisos": ["VER_VIAJES", "ANALYTICS"],
+  "mi_rol": "MIEMBRO"
+}
+```
+
+**Errores posibles:** los [comunes](#identidad--pymes-miembros-invitaciones-y-choferes).
+
+---
+
+### PUT /api/organizaciones/:id
+
+Edita la PyME. Solo se tocan los campos presentes (al menos uno).
+
+**Autenticación:** Requerida — **dueño** de la PyME.
+
+**Body (todos opcionales, al menos uno):**
+```json
+{
+  "nombre": "string",
+  "cuit": "string",
+  "razon_social": "string | null",
+  "direccion": "string | null",
+  "factura_a_por_defecto": "boolean | null"
+}
+```
+`razon_social`, `direccion` y `factura_a_por_defecto` aceptan `null` para borrarlos.
+
+**Respuesta exitosa — 200:** el objeto de la PyME (como en la creación).
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 400 | `{ "error": "Mandá al menos un campo para editar" }` | Body vacío |
+| 400 | `{ "error": "CUIT con formato invalido: deben ser 11 digitos" }` / `{ "error": "CUIT con digito verificador invalido" }` | CUIT inválido |
+| 403 | `{ "error": "Solo el dueño de la PyME puede hacer esto" }` | No es el dueño |
+| 409 | `{ "error": "Ya existe una PyME con ese CUIT" }` | El CUIT es de **otra** PyME (re-guardar el propio no choca) |
+| 409 | `{ "error": "Ya no sos el dueño de esta PyME: ..." }` | Dejó de ser dueño mientras se procesaba |
+
+---
+
+### GET /api/organizaciones/:id/miembros
+
+Miembros **activos** de la PyME, del más antiguo al más nuevo.
+
+**Autenticación:** Requerida — cualquier miembro activo. **`email` y `telefono` solo los ve el dueño**
+(para el resto esas claves no vienen).
+
+**Respuesta exitosa — 200 (vista del dueño):**
+```json
+[
+  {
+    "id_usuario": 9,
+    "nombre": "Laura",
+    "apellido": "Pérez",
+    "email": "laura@distribuidoranorte.com",
+    "telefono": "+5491189350001",
+    "es_dueno": true,
+    "permisos": ["VER_VIAJES", "GESTIONAR_VIAJES", "ANALYTICS", "CHOFERES"],
+    "permisos_efectivos": ["VER_VIAJES", "GESTIONAR_VIAJES", "ANALYTICS", "CHOFERES"],
+    "rol": "RESPONSABLE",
+    "fecha_alta": "2026-10-03T22:19:38.120Z"
+  },
+  {
+    "id_usuario": 10,
+    "nombre": "Martín",
+    "apellido": "Ruiz",
+    "email": "martin@distribuidoranorte.com",
+    "telefono": null,
+    "es_dueno": false,
+    "permisos": ["GESTIONAR_VIAJES"],
+    "permisos_efectivos": ["VER_VIAJES", "GESTIONAR_VIAJES"],
+    "rol": "MIEMBRO",
+    "fecha_alta": "2026-10-03T22:19:41.860Z"
+  }
+]
+```
+`permisos` = lo que eligió el dueño (lo que se edita); `permisos_efectivos` = lo que vale.
+
+---
+
+### PUT /api/organizaciones/:id/miembros/:idUsuario/permisos
+
+Reemplaza los permisos de un miembro por la lista **completa** que se manda. Reemplaza al viejo
+`PUT .../rol` (eliminado: da `404`).
+
+**Autenticación:** Requerida — **dueño** de la PyME.
+
+**Body:**
+```json
+{ "permisos": ["GESTIONAR_VIAJES", "ANALYTICS"] }
+```
+`[]` = sin permisos. Repetidos se ignoran; se guarda en el orden canónico.
+
+**Respuesta exitosa — 200:**
+```json
+{
+  "mensaje": "Permisos actualizados",
+  "id_usuario": 10,
+  "es_dueno": false,
+  "permisos": ["GESTIONAR_VIAJES", "ANALYTICS"],
+  "permisos_efectivos": ["VER_VIAJES", "GESTIONAR_VIAJES", "ANALYTICS"]
+}
+```
+El miembro recibe `organizacion:permisos_actualizados` y sus sockets entran o salen de la sala de viajes
+al instante.
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 400 | `{ "error": "Permiso desconocido. Valores válidos: VER_VIAJES, GESTIONAR_VIAJES, ANALYTICS, CHOFERES" }` | Un valor que no está en la lista |
+| 400 | `{ "error": "El campo permisos ..." }` | Falta `permisos` o no es una lista |
+| 400 | `{ "error": "Al dueño no se le cambian los permisos: los tiene todos siempre" }` | `:idUsuario` es el dueño |
+| 400 | `{ "error": "id de usuario invalido" }` | `:idUsuario` inválido |
+| 403 | `{ "error": "Solo el dueño de la PyME puede hacer esto" }` | No es el dueño |
+| 404 | `{ "error": "Miembro no encontrado" }` | Ese usuario no es miembro activo de la PyME |
+| 409 | `{ "error": "Ya no sos el dueño de esta PyME: ..." }` | Dejó de ser dueño mientras se procesaba |
+
+---
+
+### POST /api/organizaciones/:id/transferir
+
+Transfiere la propiedad a otro miembro **activo**. El dueño anterior queda como miembro con **todos** los
+permisos (el nuevo dueño los ajusta). El front pide confirmación antes; el backend solo valida.
+
+**Autenticación:** Requerida — **dueño** de la PyME.
+
+**Body:**
+```json
+{ "id_usuario": 10 }
+```
+
+**Respuesta exitosa — 200:**
+```json
+{ "mensaje": "Propiedad transferida", "id_organizacion": 1, "id_dueno": 10, "dueno_anterior": 9 }
+```
+Los dos reciben `organizacion:permisos_actualizados`.
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 400 | `{ "error": "Ya sos el dueño de esta PyME" }` | `id_usuario` es el propio dueño |
+| 400 | `{ "error": "El campo id_usuario ..." }` / `{ "error": "id_usuario ..." }` | Falta o es inválido |
+| 403 | `{ "error": "Solo el dueño de la PyME puede hacer esto" }` | No es el dueño |
+| 404 | `{ "error": "Miembro no encontrado" }` | El destino no es miembro activo |
+| 409 | `{ "error": "Ya no sos el dueño de esta PyME: ..." }` / `{ "error": "La PyME cambió de dueño mientras se procesaba tu pedido" }` | Otra transferencia (o el admin) ganó la carrera |
+
+---
+
+### GET /api/organizaciones/:id/permisos/historial
+
+Historial de cambios de dueño, permisos y membresías, del más nuevo al más viejo. Paginado:
+`?page=1&limit=20` (`limit` hasta 100).
+
+**Autenticación:** Requerida — **dueño** de la PyME.
+
+**Respuesta exitosa — 200:**
+```json
+{
+  "page": 1,
+  "limit": 20,
+  "total": 12,
+  "items": [
+    {
+      "id_historial": 78,
+      "accion": "PERMISOS",
+      "fecha": "2026-11-15T19:08:28.033Z",
+      "afectado": { "id_usuario": 10, "nombre": "Martín", "apellido": "Ruiz" },
+      "actor": { "id_usuario": 9, "nombre": "Laura", "apellido": "Pérez" },
+      "id_invitacion": null,
+      "antes": { "es_dueno": false, "permisos": ["VER_VIAJES"] },
+      "despues": { "es_dueno": false, "permisos": ["VER_VIAJES", "GESTIONAR_VIAJES"] }
+    }
+  ]
+}
+```
+- `accion`: `CREAR` | `INVITAR` | `CANJE` | `PERMISOS` | `SACAR` | `IRSE` | `TRANSFERIR` |
+  `REASIGNAR_ADMIN` | `DUENO_PEREZOSO` (el sistema eligió un dueño porque la PyME no tenía uno válido).
+- `antes` / `despues`: `{ es_dueno, permisos }` con los permisos **efectivos**, o `null` (al entrar no
+  hay `antes`; al salir no hay `despues`). En `INVITAR`, `afectado` es `null` y `despues` son los
+  permisos de la invitación. `actor` es `null` cuando fue el sistema.
+- Una transferencia deja dos filas (el nuevo dueño y el anterior).
+
+---
+
+### GET /api/organizaciones/:id/choferes/:idConductor/desvinculacion
+
+**Vista previa** de lo que pasaría al desvincular al chofer. No escribe nada.
+
+**Autenticación:** Requerida — `CHOFERES`.
+
+**Respuesta exitosa — 200:**
+```json
+{ "viajes_a_cancelar": [102, 103], "en_curso": 101, "series_a_borrar": [7] }
+```
+- `viajes_a_cancelar`: los viajes **no iniciados** (`ASIGNADO` / `CONFIRMADO`) del chofer con esta PyME.
+- `en_curso`: el viaje en curso, o `null`. **Si no es `null`, desvincular da `409`**: primero hay que
+  cancelarlo o esperar a que termine.
+- `series_a_borrar`: las series `ACTIVA` del chofer con esta PyME.
+
+**Errores posibles:** `404 { "error": "No hay un vinculo activo con ese chofer" }`; `403` sin `CHOFERES`.
+
+---
+
+### DELETE /api/organizaciones/:id/choferes/:idConductor
+
+Desvincula a un chofer de la PyME. `:idConductor` es el `id_conductor` del listado. El chofer puede
+volver a vincularse más adelante con un código nuevo.
+
+**Autenticación:** Requerida — `CHOFERES`.
+
+**Respuesta exitosa — 200:**
+```json
+{ "mensaje": "Chofer desvinculado", "id_conductor": 4, "viajes_cancelados": [102, 103], "series_borradas": [7] }
+```
+- En la misma operación se cancelan los viajes **no iniciados** de ese chofer con esta PyME
+  (`causa_cancelacion: "DESVINCULACION"`; `viajes_cancelados` trae sus ids). La PyME y el chofer reciben
+  `viaje:cancelado` por cada uno. Las [series](#series-de-viajes) **ACTIVAS** de ese chofer con esta PyME
+  pasan a `BORRADA` (`series_borradas`). Lo del chofer con otras PyMEs no se toca.
+- **Con un viaje EN CURSO se niega** (`409`) y **no se toca nada**. Antes lo cancelaba.
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 400 | `{ "error": "id de conductor invalido" }` | `:idConductor` inválido |
+| 404 | `{ "error": "No hay un vinculo activo con ese chofer" }` | No está vinculado (o ya se desvinculó) |
+| 409 | `{ "error": "El chofer tiene un viaje en curso: cancelalo o esperá a que termine para desvincularlo.", "en_curso": 101 }` | Tiene un viaje en curso con esta PyME (también si lo inició en ese mismo instante) |
+
+---
+
+### GET /api/organizaciones/:id/analytics
+
+Métricas **agregadas** de los viajes de la PyME (la pestaña de analytics de web). Nunca la lista de viajes.
+
+**Autenticación:** Requerida — `ANALYTICS` (no hace falta `VER_VIAJES`).
+
+**Query:**
+| Param | Formato | Default |
+|---|---|---|
+| `desde` | `YYYY-MM-DD` (hora argentina, inclusivo) | Sin `desde`: desde la creación de la PyME ("Todo", sin máximo) |
+| `hasta` | `YYYY-MM-DD` (hora argentina, inclusivo) | Hoy |
+| `agrupar` | `dia` \| `semana` \| `mes` | Hasta 14 días `dia`; hasta 92 `semana`; más, `mes` |
+
+Sin `desde` ni `hasta`: el **mes actual** (del día 1 al último). Un viaje entra por el **día local de su
+`fecha_programada`** (el mismo criterio para el filtro y los intervalos). `semana` = bloques de 7 días
+contados desde `desde` (con `desde` = día 1: 1-7, 8-14, 15-21, 22-28, 29-fin), **no** semanas de lunes;
+`mes` = meses calendario recortados al rango.
+
+**Respuesta exitosa — 200:**
+```json
+{
+  "id_organizacion": 7,
+  "rango": { "desde": "2026-11-01", "hasta": "2026-11-30", "todo": false, "agrupar": "semana", "dias": 30,
+             "zona_horaria": "America/Argentina/Buenos_Aires", "criterio": "fecha_programada" },
+  "total_gastado": 5180000,
+  "costo_promedio": 178621,
+  "solicitados": 42,
+  "finalizados": 30,
+  "cancelados": 5,
+  "tasa_cancelacion": 0.119,
+  "puntualidad": { "iniciados": 31, "A_TIEMPO": 25, "TARDE": 4, "MUY_TARDE": 1, "SIN_DATO": 1 },
+  "por_estado": { "ASIGNADO": 2, "CONFIRMADO": 1, "CARGANDO": 0, "EN_RUTA": 1, "DESCARGANDO": 0,
+                  "FINALIZADO": 30, "CANCELADO": 5, "RECHAZADO": 1, "VENCIDO": 2 },
+  "fuentes_gasto": { "precio_pagado": 24, "precio_real": 5, "sin_dato": 1 },
+  "duracion_promedio_min": 186,
+  "duracion_viajes_medidos": 27,
+  "evolucion": [
+    { "desde": "2026-11-01", "hasta": "2026-11-07", "etiqueta": "01/11–07/11", "solicitados": 9, "finalizados": 7, "gasto": 1200000 }
+  ],
+  "gasto_por_zona": {
+    "CABA": { "gasto": 2100000, "finalizados": 14 },
+    "PROVINCIA": { "gasto": 1900000, "finalizados": 9 },
+    "MIXTO": { "gasto": 1180000, "finalizados": 6 }
+  },
+  "flete_mas_caro": { "monto": 420000, "fecha": "2026-11-12T13:00:00.000Z", "zona": "MIXTO",
+                      "id_viaje": 1612, "origen": "Av. Corrientes 1234, CABA", "destino": "Calle 7 880, La Plata" },
+  "flete_mas_barato": { "monto": 61000, "fecha": "2026-11-03T12:00:00.000Z", "zona": "CABA",
+                        "id_viaje": 1590, "origen": "...", "destino": "..." },
+  "distancia_km": { "estimada": 1234.5, "real": 1188.2, "viajes_con_real": 29 },
+  "horas": { "manejo_estimado": 80.5, "peon_estimado": 45, "manejo_real": 77.2, "peon_real": 41.3 },
+  "gasto": { "estimado": 5400000, "real": 5210000, "pagado": 4980000, "viajes_con_pagado": 24, "moneda": "ARS" },
+  "feedback_pendiente": 4,
+  "por_tipo_servicio": [ { "tipo_servicio": "LIVIANO", "solicitados": 30, "finalizados": 22, "km_real": 800.1, "gasto": 3100000 } ],
+  "por_chofer": [ { "id_conductor": 4, "nombre": "Juan", "apellido": "Pérez", "solicitados": 20, "finalizados": 15, "km_real": 600.3, "gasto": 2500000 } ],
+  "alertas": { "total": 7, "viajes_con_alertas": 5, "por_tipo": { "VIAJE_RECHAZADO": 2, "DESVIO": 5 }, "ultimo_viaje_alertado": 1612 },
+  "periodo_anterior": {
+    "desde": "2026-10-02", "hasta": "2026-10-31",
+    "total_gastado": 4700000, "costo_promedio": 168000, "solicitados": 38, "finalizados": 28, "cancelados": 6,
+    "tasa_cancelacion": 0.158,
+    "puntualidad": { "iniciados": 29, "A_TIEMPO": 22, "TARDE": 5, "MUY_TARDE": 1, "SIN_DATO": 1 }
+  }
+}
+```
+- **Gasto de un viaje FINALIZADO** = el monto del **precio pagado** (feedback) si existe; si no,
+  `precio_real` (pesos enteros; el monto pagado se toma tal cual, diga o no `incluye_iva`). Los
+  finalizados sin ninguno de los dos cuentan en `fuentes_gasto.sin_dato` y quedan **afuera** de
+  `total_gastado` y de `costo_promedio`. La misma regla vale en `evolucion`, `gasto_por_zona`, los
+  fletes extremos, `por_tipo_servicio` y `por_chofer`. `gasto.real` y `gasto.pagado` son las sumas
+  crudas de cada fuente (para comparar); `gasto.estimado` excluye `RECHAZADO` / `VENCIDO` / `CANCELADO`.
+- `costo_promedio`: `null` sin finalizados con gasto. `tasa_cancelacion` = `cancelados / solicitados`
+  (3 decimales), `null` sin solicitados.
+- **`puntualidad`** se mide sobre los viajes **iniciados**: llegada al origen contra `fecha_programada`
+  con los umbrales de siempre (`SIN_DATO` = iniciado sin llegada registrada). **Sin iniciados viene
+  `iniciados: 0` y todo en 0** (nunca `null`).
+- `duracion_promedio_min`: finalizados, desde la llegada a la parada 1 hasta la salida de la última;
+  quedan afuera los que tienen alguna parada con peón no medido (`duracion_viajes_medidos` dice cuántos
+  entraron). `null` si no entra ninguno.
+- `evolucion`: **todos** los intervalos del rango, con 0 si no hubo nada. Etiquetas: `dia` `"15/11"`,
+  `semana` `"01/11–07/11"`, `mes` `"nov 2026"`.
+- `gasto_por_zona`: siempre las tres zonas.
+- **`flete_mas_caro` / `flete_mas_barato`**: `{ monto, fecha, zona }` siempre; **`id_viaje`, `origen` y
+  `destino` (dirección de la primera y la última parada) SOLO si el que pide tiene `VER_VIAJES` (o es el
+  dueño)**: sin ese permiso esas claves **no vienen** (ausentes, no `null`). `null` sin finalizados con
+  gasto. Empate: el más reciente.
+- `por_tipo_servicio`: `tipo_servicio: null` = no declarado. `por_chofer`: solo viajes con chofer.
+- `periodo_anterior`: el período de igual duración inmediatamente anterior; `null` en "Todo".
+- Antes de contar se ponen al día los viajes vencidos / colgados (como en las listas).
+- **`alertas`** (desde el 27-11-2026, ver [Notificaciones push y alertas](#notificaciones-push-y-alertas-de-la-pyme-desde-el-27-11-2026)):
+  las alertas del historial cuya **fecha** cae en el rango.
+  `{ "total": 7, "viajes_con_alertas": 5, "por_tipo": { "VIAJE_RECHAZADO": 2, "DESVIO": 5 }, "ultimo_viaje_alertado": 1612 }`.
+  `por_tipo` solo trae los tipos con al menos una. `ultimo_viaje_alertado` (id del viaje de la alerta más
+  reciente, o `null`) **solo con `VER_VIAJES`** (o dueño); sin ese permiso la clave no viene.
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 400 | `{ "error": "desde debe ser una fecha YYYY-MM-DD válida" }` / `hasta ...` | Fecha inválida |
+| 400 | `{ "error": "desde no puede ser posterior a hasta" }` | Rango al revés |
+| 400 | `{ "error": "agrupar debe ser dia, semana, mes" }` | `agrupar` inválido |
+| 400 | `{ "error": "El rango genera más de 400 intervalos: usá semana o mes" }` | Demasiados intervalos (p. ej. `dia` sobre años) |
+| 403 | `{ "error": "No tenés permiso para ver los analytics de esta PyME" }` | Sin `ANALYTICS` |
+
+---
+
+### GET /api/choferes/mis-organizaciones
+
+Las PyMEs a las que está vinculado el chofer.
+
+**Autenticación:** Requerida — rol `CONDUCTOR`.
+
+**Respuesta exitosa — 200:**
+```json
+[
+  { "id_organizacion": 1, "nombre": "Distribuidora Norte", "fecha_alta": "2026-10-03T22:19:53.244Z" },
+  { "id_organizacion": 2, "nombre": "Mayorista Sur", "fecha_alta": "2026-10-03T22:19:54.049Z" }
+]
+```
+`[]` si no tiene vínculos.
+
+**Errores posibles:**
+| Status | Body | Causa |
+|--------|------|-------|
+| 403 | `{ "error": "Acceso denegado" }` | La cuenta no es `CONDUCTOR` |
+
+---
+

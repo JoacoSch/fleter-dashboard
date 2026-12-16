@@ -79,3 +79,32 @@ export function fmtFechaCorta(fecha: string): string {
   const [, m, d] = fecha.split("-");
   return `${Number(d)}/${Number(m)}`;
 }
+
+/** Día de la semana de una fecha "YYYY-MM-DD": 1 = lunes … 7 = domingo (como `dias_semana`). */
+export function diaSemanaISO(fecha: string): number {
+  const d = new Date(`${fecha}T12:00:00Z`).getUTCDay();
+  return d === 0 ? 7 : d;
+}
+
+/** Repetición elegida en "Programar una serie". "Semana por medio" no existe en el back. */
+export type Repeticion = { tipo: "semana"; dias: number[] } | { tipo: "mes"; dias: number[] };
+
+/**
+ * Vista previa de las fechas de la serie entre `desde` y `hasta` (inclusive, como el back). Con días
+ * del mes, el 29, 30 o 31 en un mes que no lo tiene va al último día (`FIN_DE_MES` en el back). Es
+ * sólo para mostrar: los viajes reales salen de la respuesta de `POST /series`.
+ */
+export function fechasDeSerie(r: Repeticion, desde: string, hasta: string): string[] {
+  const out: string[] = [];
+  for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
+    if (r.tipo === "semana") {
+      if (r.dias.includes(diaSemanaISO(f))) out.push(f);
+      continue;
+    }
+    const [y, m, d] = f.split("-").map(Number);
+    const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    // Un viaje por día elegido: el 31 en un mes de 30 cae el 30 (y puede sumarse al 30 elegido).
+    for (const dia of r.dias) if (Math.min(dia, ultimo) === d) out.push(f);
+  }
+  return out;
+}

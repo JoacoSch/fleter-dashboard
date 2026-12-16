@@ -11,6 +11,16 @@ export interface ParadaMapa {
   latitud?: number | null;
   longitud?: number | null;
   estado?: string;
+  /** Nombre del lugar guardado, al lado del pin (pantallas nuevas de la PyME). */
+  etiqueta?: string;
+}
+
+/** Un lugar guardado que no está en el recorrido: pin hueco con su nombre (se puede tocar). */
+export interface LugarMapa {
+  id: number;
+  nombre: string;
+  lat: number;
+  lng: number;
 }
 
 export interface PosicionMapa {
@@ -33,6 +43,13 @@ interface Props {
   onDistancia?: (km: number | null) => void;
   /** Texto cuando todavía no hay dos puntos para unir (p. ej. el formulario vacío). */
   textoVacio?: string;
+  /** Lugares guardados que se muestran aparte del recorrido. */
+  lugares?: LugarMapa[];
+  onLugar?: (id: number) => void;
+  /** Lugar a resaltar (al pasar el mouse por la lista). */
+  resaltado?: number | null;
+  /** Con lugares y sin recorrido, encuadrar todos los lugares. */
+  encuadrarLugares?: boolean;
 }
 
 /**
@@ -217,11 +234,45 @@ function SeguirConductor({ pos }: { pos: PosicionMapa | null | undefined }) {
   return null;
 }
 
-export default function MapaRutaCanvas({ paradas, ruta, ultimaPos, seguirConductor = false, onDistancia, textoVacio }: Props) {
+/** Con lugares y sin recorrido: que entren todos. */
+function Encuadre({ puntos }: { puntos: LatLng[] }) {
+  const map = useMap();
+  const clave = puntos.map((p) => `${p.lat},${p.lng}`).join("|");
+  useEffect(() => {
+    if (!map || puntos.length === 0) return;
+    if (puntos.length === 1) {
+      map.panTo(puntos[0]);
+      map.setZoom(14);
+      return;
+    }
+    const b = new google.maps.LatLngBounds();
+    puntos.forEach((p) => b.extend(p));
+    map.fitBounds(b, 72);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, clave]);
+  return null;
+}
+
+export default function MapaRutaCanvas({
+  paradas,
+  ruta,
+  ultimaPos,
+  seguirConductor = false,
+  onDistancia,
+  textoVacio,
+  lugares,
+  onLugar,
+  resaltado,
+  encuadrarLugares,
+}: Props) {
   const [fuente, setFuente] = useState<FuenteRuta | null>(null);
   const [pins, setPins] = useState<{ orden: number; pos: LatLng }[]>([]);
 
   const estadoPorOrden = useMemo(() => new globalThis.Map(paradas.map((p) => [p.orden, p.estado])), [paradas]);
+  const etiquetaPorOrden = useMemo(
+    () => new globalThis.Map(paradas.filter((p) => p.etiqueta !== undefined).map((p) => [p.orden, p.etiqueta as string])),
+    [paradas],
+  );
   const ultimoOrden = paradas.reduce((m, p) => Math.max(m, p.orden), 0);
   const primera = paradas.find(tieneCoords);
   const centro = ultimaPos ?? (primera ? { lat: primera.latitud!, lng: primera.longitud! } : { lat: -34.6037, lng: -58.3816 });
@@ -239,9 +290,38 @@ export default function MapaRutaCanvas({ paradas, ruta, ultimaPos, seguirConduct
         className="mapa-fill"
       >
         <RutaLayer paradas={paradas} ruta={ruta} onDistancia={onDistancia} onFuente={setFuente} onPins={setPins} />
+        {encuadrarLugares && paradas.filter(tieneCoords).length === 0 && lugares && (
+          <Encuadre puntos={lugares.map((l) => ({ lat: l.lat, lng: l.lng }))} />
+        )}
+        {lugares
+          ?.filter((l) => !paradas.some((p) => p.latitud === l.lat && p.longitud === l.lng))
+          .map((l) => (
+            <HtmlMarker key={`lugar-${l.id}`} position={{ lat: l.lat, lng: l.lng }}>
+              <button
+                type="button"
+                className={`mapa-lugar${resaltado === l.id ? " is-resaltado" : ""}`}
+                onClick={onLugar ? () => onLugar(l.id) : undefined}
+                tabIndex={onLugar ? 0 : -1}
+              >
+                <span className="mapa-lugar__punto" />
+                <span className="mapa-lugar__nombre">{l.nombre}</span>
+              </button>
+            </HtmlMarker>
+          ))}
         {pins.map(({ orden, pos }) => {
           const done = estadoPorOrden.get(orden) === "ENTREGADO";
           const esFin = orden === ultimoOrden;
+          const etiqueta = etiquetaPorOrden.get(orden);
+          if (etiqueta !== undefined) {
+            return (
+              <HtmlMarker key={`${orden}-${pos.lat}-${pos.lng}`} position={pos}>
+                <div className={`mapa-lugar is-parada${esFin && orden > 1 ? " is-fin" : orden === 1 ? " is-inicio" : ""}`}>
+                  <span className="mapa-lugar__punto" />
+                  <span className="mapa-lugar__nombre">{etiqueta}</span>
+                </div>
+              </HtmlMarker>
+            );
+          }
           return (
             <HtmlMarker key={`${orden}-${pos.lat}-${pos.lng}`} position={pos}>
               <div className={`mapa-pin mapa-pin--${done ? "done" : esFin ? "fin" : "pending"}`}>
@@ -260,7 +340,7 @@ export default function MapaRutaCanvas({ paradas, ruta, ultimaPos, seguirConduct
       {fuente === "recta" && (
         <span className="mapa-ruta__aviso">Recorrido aproximado: no se pudo calcular la ruta por calles</span>
       )}
-      {fuente === "sin-datos" && (
+      {fuente === "sin-datos" && textoVacio !== "" && (
         <span className="mapa-ruta__aviso">{textoVacio ?? "Este viaje no tiene ubicaciones para dibujar"}</span>
       )}
     </div>

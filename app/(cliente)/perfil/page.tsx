@@ -1,217 +1,365 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import Info from "@/components/ui/Info";
+import Interruptor from "@/components/ui/Interruptor";
+import { CLAVE_TEMA } from "@/components/TemaToggle";
+import { iniciales } from "@/components/asignar/Pasos";
+import { useAuth } from "@/hooks/useAuth";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
-import Aviso from "@/components/Aviso";
+import { apiPyme } from "@/lib/api-pyme";
+import { codigoError } from "@/lib/api";
+import { formatCuit } from "@/lib/pyme";
+import type { Organizacion } from "@/lib/types-pyme";
 
-interface PerfilData {
-  nombre: string;
-  apellido: string;
-  email: string;
-  dni?: string;
-  telefono?: string;
-  fecha_registro?: string;
-  rol: string;
-}
+const msg = (e: unknown, def: string) => (e instanceof Error ? e.message : def);
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const fechaLarga = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+};
+const dni = (s: string) => s.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const PROVEEDOR: Record<string, string> = { "google.com": "Google", "apple.com": "Apple", password: "Email y contraseña" };
+const ESTADO_PLAN: Record<string, string> = { ACTIVA: "al día", TRIAL: "en prueba", SUSPENDIDA: "suspendido" };
 
-function Row({ label, value }: { label: string; value: string | undefined }) {
-  return (
-    <div className="perfil-row">
-      <p className="perfil-row__label">{label}</p>
-      <p className={`perfil-row__value${value ? "" : " perfil-row__value--empty"}`}>{value ?? "—"}</p>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  name,
-  value,
-  onChange,
-  type = "text",
-  disabled = false,
-}: {
-  label: string;
-  name: string;
-  value: string;
-  onChange: (name: string, val: string) => void;
-  type?: string;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="field">
-      <label className="metric__label" htmlFor={name}>{label}</label>
-      <input
-        id={name}
-        className="input"
-        type={type}
-        value={value}
-        onChange={(e) => onChange(name, e.target.value)}
-        disabled={disabled}
-      />
-    </div>
+/** El tema vive en `data-theme` sobre <html>; esto lo lee sin romper la hidratación. */
+function useTemaOscuro() {
+  return useSyncExternalStore(
+    (cb) => {
+      const o = new MutationObserver(cb);
+      o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      return () => o.disconnect();
+    },
+    () => document.documentElement.dataset.theme === "dark",
+    () => false
   );
 }
 
 export default function PerfilPage() {
-  const org = useOrganizacion();
-  const [perfil, setPerfil] = useState<PerfilData | null>(null);
-  const [draft, setDraft] = useState<Partial<PerfilData>>({});
-  const [editing, setEditing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const router = useRouter();
+  const { user, profile, actualizarPerfil, borrarCuenta, logout } = useAuth();
+  const { id, esDueno, puede, suscripcion } = useOrganizacion();
+  const oscuro = useTemaOscuro();
+  /** El perfil MOCK sólo existe en el cliente: sin esto, el HTML del servidor no coincide. */
+  const montado = useSyncExternalStore(() => () => {}, () => true, () => false);
+
+  const [org, setOrg] = useState<Organizacion | null>(null);
+  const [otrosMiembros, setOtrosMiembros] = useState<number | null>(null);
+
+  // Tus datos
+  const [editando, setEditando] = useState(false);
+  const [draft, setDraft] = useState({ nombre: "", apellido: "", telefono: "" });
+  const [guardando, setGuardando] = useState(false);
+  const [errorDatos, setErrorDatos] = useState<string | null>(null);
+
+  // Cuenta
+  const [saliendo, setSaliendo] = useState(false);
+  const [borrar, setBorrar] = useState<"no" | "confirmar" | "bloqueado">("no");
+  const [borrando, setBorrando] = useState(false);
+  const [errorBorrar, setErrorBorrar] = useState<{ texto: string; equipo?: boolean; reautenticar?: boolean } | null>(null);
 
   useEffect(() => {
-    api
-      .get<PerfilData>("/api/auth/me")
-      .then((data) => { setPerfil(data); setDraft(data); })
-      .catch((e) => setError(e instanceof Error ? e.message : "Error al cargar el perfil"))
-      .finally(() => setLoading(false));
-  }, []);
+    if (id == null) return;
+    apiPyme.organizacion(id).then(setOrg).catch(() => {});
+    if (esDueno) {
+      apiPyme
+        .miembros(id)
+        .then((ms) => setOtrosMiembros(ms.filter((m) => !m.es_dueno).length))
+        .catch(() => {});
+    }
+  }, [id, esDueno]);
 
-  function startEdit() {
-    setDraft({ ...perfil });
-    setSaveError(null);
-    setEditing(true);
-  }
+  if (!montado || !profile) return null;
 
-  function cancelEdit() {
-    setDraft({ ...perfil });
-    setSaveError(null);
-    setEditing(false);
-  }
+  const proveedores = (user?.providerData ?? []).map((p) => PROVEEDOR[p.providerId] ?? p.providerId);
+  const plan = org?.suscripcion ?? suscripcion;
+  const conFiscales = org?.cuit !== undefined;
 
-  async function saveEdit() {
-    setSaving(true);
-    setSaveError(null);
+  function alternarTema() {
+    const nuevo = oscuro ? "light" : "dark";
+    document.documentElement.dataset.theme = nuevo;
     try {
-      const updated = await api.put<PerfilData>("/api/auth/perfil", {
-        nombre: draft.nombre,
-        apellido: draft.apellido,
-        telefono: draft.telefono,
-      });
-      setPerfil(updated);
-      setDraft(updated);
-      setEditing(false);
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Error al guardar");
-    } finally {
-      setSaving(false);
+      localStorage.setItem(CLAVE_TEMA, nuevo);
+    } catch {
+      // Sin storage, el tema vale sólo para esta pestaña.
     }
   }
 
-  function handleChange(name: string, val: string) {
-    setDraft((prev) => ({ ...prev, [name]: val }));
+  async function guardar() {
+    setGuardando(true);
+    setErrorDatos(null);
+    try {
+      await actualizarPerfil({ nombre: draft.nombre.trim(), apellido: draft.apellido.trim(), telefono: draft.telefono.trim() });
+      setEditando(false);
+    } catch (e) {
+      setErrorDatos(msg(e, "No se pudieron guardar tus datos"));
+    } finally {
+      setGuardando(false);
+    }
   }
 
+  async function confirmarBorrar() {
+    setBorrando(true);
+    setErrorBorrar(null);
+    try {
+      await borrarCuenta();
+      router.replace("/login");
+    } catch (e) {
+      const c = codigoError(e);
+      if (c === "REAUTENTICAR") setErrorBorrar({ texto: "Por seguridad, volvé a iniciar sesión y probá de nuevo enseguida.", reautenticar: true });
+      else if (c === "DUENO_CON_MIEMBROS")
+        setErrorBorrar({ texto: "Sos el dueño y tu PyME tiene otros miembros: transferí la PyME antes de borrar tu cuenta.", equipo: true });
+      else if (c === "VIAJE_EN_CURSO") setErrorBorrar({ texto: "Tu PyME tiene un viaje en curso: esperá a que termine o cancelalo antes de borrar tu cuenta." });
+      else setErrorBorrar({ texto: msg(e, "No se pudo borrar la cuenta") });
+      setBorrar("no");
+    } finally {
+      setBorrando(false);
+    }
+  }
+
+  const nombrePyme = org?.nombre ?? profile.organizacion?.nombre ?? "tu PyME";
+
   return (
-    <div>
-      <div className="section-header section-header--top">
-        <div>
-          <h2>Perfil</h2>
-          <p>Tus datos de cuenta.</p>
-        </div>
-        {!loading && !error && perfil && !editing && (
-          <button className="btn" onClick={startEdit} type="button">Editar</button>
-        )}
-      </div>
-
-      {loading && (
-        <div className="card perfil-stack">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="skeleton" style={{ height: 36 }} />
-          ))}
-        </div>
-      )}
-
-      {!loading && error && (
-        <Aviso>{error}</Aviso>
-      )}
-
-      {!loading && !error && perfil && (
-        <div className="perfil-cards">
-          {/* Datos personales */}
-          <div className="card">
-            <p className="metric__label card-section-label">Datos personales</p>
-            {editing ? (
-              <div className="perfil-grid perfil-grid--edit">
-                <Field label="Nombre" name="nombre" value={draft.nombre ?? ""} onChange={handleChange} />
-                <Field label="Apellido" name="apellido" value={draft.apellido ?? ""} onChange={handleChange} />
-                <Field label="DNI" name="dni" value={draft.dni ?? ""} onChange={handleChange} disabled />
-                <Field label="Teléfono" name="telefono" value={draft.telefono ?? ""} onChange={handleChange} type="tel" />
-              </div>
-            ) : (
-              <div className="perfil-grid">
-                <Row label="Nombre" value={perfil.nombre} />
-                <Row label="Apellido" value={perfil.apellido} />
-                <Row label="DNI" value={perfil.dni} />
-                <Row label="Teléfono" value={perfil.telefono} />
-              </div>
-            )}
+    <div className="fl fl-pantalla">
+      <div className="fl-pagina pe">
+        <header className="pe__cabeza">
+          <div>
+            <h1 className="fl-titulo">Perfil</h1>
+            <p className="fl-sub">Tus datos, tu cuenta y tu empresa.</p>
           </div>
-
-          {/* PyME: los datos se editan en /equipo (modelo nuevo) */}
-          <div className="card">
-            <p className="metric__label card-section-label">PyME</p>
-            <div className="perfil-grid">
-              <Row label="PyME" value={org.nombre || undefined} />
-              <Row
-                label="Tu rol"
-                value={org.rol ? (org.rol === "RESPONSABLE" ? "Responsable" : "Miembro") : undefined}
-              />
-            </div>
-            <p className="note" style={{ marginTop: 16 }}>
-              Los datos de la PyME y su equipo se administran en <Link href="/equipo">Equipo</Link>.
-            </p>
-          </div>
-
-          {/* Cuenta */}
-          <div className="card">
-            <p className="metric__label card-section-label">Cuenta</p>
-            <div className="perfil-grid">
-              <Row label="Email" value={perfil.email} />
-              <Row label="Rol" value={perfil.rol} />
-              {perfil.fecha_registro && (
-                <Row
-                  label="Miembro desde"
-                  value={new Date(perfil.fecha_registro).toLocaleDateString("es-AR", {
-                    day: "2-digit", month: "long", year: "numeric",
-                  })}
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Acciones de edición */}
-          {editing && (
-            <div className="perfil-actions">
-              {saveError && <Aviso>{saveError}</Aviso>}
-              <div className="perfil-actions__row">
+          {saliendo ? (
+            <div className="pe-salir fl-confirmar" role="alertdialog" aria-label="¿Cerrar sesión?">
+              <span className="fl-confirmar__titulo">¿Cerrar sesión?</span>
+              <div className="fl-confirmar__acciones">
                 <button
-                  className="btn btn--primary"
-                  onClick={saveEdit}
-                  disabled={saving}
                   type="button"
+                  className="fl-btn fl-btn--principal fl-btn--chico"
+                  onClick={async () => {
+                    await logout();
+                    router.replace("/login");
+                  }}
                 >
-                  {saving ? "Guardando..." : "Guardar cambios"}
+                  Sí, salir
                 </button>
-                <button
-                  className="btn btn--ghost"
-                  onClick={cancelEdit}
-                  disabled={saving}
-                  type="button"
-                >
+                <button type="button" className="fl-btn fl-btn--secundario fl-btn--chico" onClick={() => setSaliendo(false)}>
                   Cancelar
                 </button>
               </div>
             </div>
+          ) : (
+            <button type="button" className="fl-btn fl-btn--secundario" onClick={() => setSaliendo(true)}>
+              Cerrar sesión
+            </button>
           )}
+        </header>
+
+        <div className="pe__arriba">
+          <section className="pe-tarjeta fl-tarjeta">
+            <div className="pe-yo">
+              <span className="pe-yo__av">{iniciales(profile.nombre, profile.apellido)}</span>
+              <h2 className="pe-yo__nombre">
+                {profile.nombre} {profile.apellido}
+              </h2>
+              {!editando && (
+                <button
+                  type="button"
+                  className="fl-btn fl-btn--secundario fl-btn--chico"
+                  onClick={() => {
+                    setDraft({ nombre: profile.nombre, apellido: profile.apellido, telefono: profile.telefono ?? "" });
+                    setEditando(true);
+                  }}
+                >
+                  Editar
+                </button>
+              )}
+            </div>
+            {editando ? (
+              <div className="eq-celdas">
+                {(
+                  [
+                    ["nombre", "Nombre"],
+                    ["apellido", "Apellido"],
+                  ] as const
+                ).map(([k, l]) => (
+                  <label key={k} className="eq-celda">
+                    <span className="fl-etiqueta">{l}</span>
+                    <input className="fl-campo__control" maxLength={60} value={draft[k]} onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))} />
+                  </label>
+                ))}
+                <div className="eq-celda">
+                  <span className="fl-etiqueta pe-etq">
+                    DNI <Info>El DNI no se puede cambiar. Si está mal, escribinos.</Info>
+                  </span>
+                  <strong className="pe-apagado">{profile.dni ? dni(profile.dni) : "—"}</strong>
+                </div>
+                <label className="eq-celda">
+                  <span className="fl-etiqueta">Teléfono</span>
+                  <input className="fl-campo__control" inputMode="tel" maxLength={20} value={draft.telefono} onChange={(e) => setDraft((d) => ({ ...d, telefono: e.target.value }))} />
+                </label>
+              </div>
+            ) : (
+              <div className="eq-celdas">
+                <Celda l="Nombre" v={profile.nombre} />
+                <Celda l="Apellido" v={profile.apellido} />
+                <Celda l="DNI" v={profile.dni ? dni(profile.dni) : "—"} />
+                <Celda l="Teléfono" v={profile.telefono || "—"} />
+              </div>
+            )}
+            {errorDatos && <p className="fl-error">{errorDatos}</p>}
+            {editando && (
+              <div className="eq-datos__acciones">
+                <button type="button" className="fl-btn fl-btn--secundario" onClick={() => setEditando(false)}>
+                  Cancelar
+                </button>
+                <button type="button" className="fl-btn fl-btn--principal" disabled={guardando || !draft.nombre.trim() || !draft.apellido.trim()} onClick={guardar}>
+                  {guardando ? "Guardando…" : "Guardar"}
+                </button>
+              </div>
+            )}
+          </section>
+
+          <section className="pe-tarjeta fl-tarjeta">
+            <div className="pe-empresa__cabeza">
+              <h2 className="pe-h2">Tu empresa</h2>
+              {esDueno && <span className="fl-insignia fl-insignia--naranja">Sos el dueño</span>}
+              <Link href="/equipo" className="pe-link">
+                Ir a Equipo
+              </Link>
+            </div>
+            {!org ? (
+              <span className="fl-esq" style={{ height: 180 }} />
+            ) : (
+              <div className="eq-celdas">
+                <Celda l="Nombre" v={org.nombre} />
+                {conFiscales && <Celda l="CUIT" v={org.cuit ? formatCuit(org.cuit) : "—"} />}
+                {conFiscales && <Celda l="Razón social" v={org.razon_social || "—"} />}
+                {conFiscales && <Celda l="Dirección" v={org.direccion || "—"} />}
+                {conFiscales && <Celda l="Factura por defecto" v={org.factura_a_por_defecto ? "Con factura A" : "Sin factura A"} />}
+                {plan && (
+                  <Celda
+                    l="Plan"
+                    v={`${ESTADO_PLAN[plan.estado] ? ESTADO_PLAN[plan.estado][0].toUpperCase() + ESTADO_PLAN[plan.estado].slice(1) : plan.estado}${
+                      plan.dias_restantes != null && plan.puede_operar ? ` · vence en ${plan.dias_restantes} ${plan.dias_restantes === 1 ? "día" : "días"}` : ""
+                    }`}
+                  />
+                )}
+              </div>
+            )}
+            {org && !conFiscales && !puede("GESTIONAR_VIAJES") && <p className="eq-nota">Los datos fiscales los ven el dueño y quienes gestionan viajes.</p>}
+          </section>
         </div>
-      )}
+
+        <section className="pe-cuenta fl-tarjeta">
+          <div className="pe-cuenta__izq">
+            <h2 className="pe-h2">Cuenta</h2>
+            <Fila l="Email" v={profile.email} />
+            {proveedores.length > 0 && (
+              <Fila
+                l={
+                  <>
+                    Entrás con <Info>Para cambiar la contraseña, usá «¿Olvidaste tu contraseña?» al iniciar sesión.</Info>
+                  </>
+                }
+                v={proveedores.join(" · ")}
+              />
+            )}
+            {profile.fecha_registro && <Fila l="Miembro desde" v={fechaLarga(profile.fecha_registro)} />}
+            <div className="pe-fila">
+              <span className="fl-etiqueta">Tema oscuro</span>
+              <Interruptor etiqueta="Tema oscuro" activo={oscuro} onCambiar={alternarTema} />
+            </div>
+          </div>
+
+          <div className="pe-cuenta__der">
+            <span className="fl-etiqueta pe-peligro">Borrar la cuenta</span>
+            <p className="pe-texto">Se borran tus datos y salís de la PyME. Los viajes que asignaste quedan en la PyME.</p>
+            {borrar === "bloqueado" ? (
+              <div className="fl-confirmar" role="alertdialog" aria-label="Todavía no podés borrar tu cuenta">
+                <span className="fl-confirmar__titulo">Todavía no podés borrar tu cuenta</span>
+                <span className="pe-conf">Sos el dueño de {nombrePyme}. Primero transferí la PyME a otro miembro desde Equipo. Después vas a poder borrar tu cuenta.</span>
+                <div className="fl-confirmar__acciones">
+                  <button type="button" className="fl-btn fl-btn--secundario fl-btn--chico" onClick={() => setBorrar("no")}>
+                    Entendido
+                  </button>
+                  <Link href="/equipo" className="fl-btn fl-btn--principal fl-btn--chico">
+                    Ir a Equipo
+                  </Link>
+                </div>
+              </div>
+            ) : borrar === "confirmar" ? (
+              <div className="fl-confirmar" role="alertdialog" aria-label="¿Borrar tu cuenta?">
+                <span className="fl-confirmar__titulo">¿Borrar tu cuenta?</span>
+                <span className="pe-conf">
+                  {esDueno
+                    ? `Sos el único miembro de ${nombrePyme}: al borrar tu cuenta, la PyME queda suspendida y nadie más puede entrar. No se puede deshacer.`
+                    : "No se puede deshacer. Para volver a usar Fleter vas a tener que registrarte de nuevo."}
+                </span>
+                <div className="fl-confirmar__acciones">
+                  <button type="button" className="fl-btn fl-btn--peligro fl-btn--chico" disabled={borrando} onClick={confirmarBorrar}>
+                    {borrando ? "Borrando…" : "Sí, borrar mi cuenta"}
+                  </button>
+                  <button type="button" className="fl-btn fl-btn--secundario fl-btn--chico" disabled={borrando} onClick={() => setBorrar("no")}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="fl-btn fl-btn--peligro-borde"
+                onClick={() => {
+                  setErrorBorrar(null);
+                  setBorrar(esDueno && (otrosMiembros ?? 0) > 0 ? "bloqueado" : "confirmar");
+                }}
+              >
+                Borrar mi cuenta
+              </button>
+            )}
+            {errorBorrar && (
+              <div className="pe-error">
+                <p className="fl-error">{errorBorrar.texto}</p>
+                {errorBorrar.equipo && (
+                  <Link href="/equipo" className="pe-link">
+                    Ir a Equipo
+                  </Link>
+                )}
+                {errorBorrar.reautenticar && (
+                  <button
+                    type="button"
+                    className="fl-btn fl-btn--secundario fl-btn--chico"
+                    onClick={async () => {
+                      await logout();
+                      router.replace("/login");
+                    }}
+                  >
+                    Volver a iniciar sesión
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Celda({ l, v }: { l: string; v: string }) {
+  return (
+    <div className="eq-celda">
+      <span className="fl-etiqueta">{l}</span>
+      <strong>{v}</strong>
+    </div>
+  );
+}
+
+function Fila({ l, v }: { l: ReactNode; v: string }) {
+  return (
+    <div className="pe-fila">
+      <span className="fl-etiqueta pe-etq">{l}</span>
+      <strong>{v}</strong>
     </div>
   );
 }

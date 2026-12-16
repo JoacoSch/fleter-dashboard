@@ -1,295 +1,270 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePeriodo } from "@/hooks/usePeriodo";
-import PeriodoSelector, { etiquetaPeriodo } from "@/components/PeriodoSelector";
-import { formatARS, formatDuracion, fmtPrecio } from "@/lib/utils";
-import { separarDireccion } from "@/lib/viajes";
-import type { ResumenCliente, Extremo } from "@/lib/analytics-cliente";
-import Aviso from "@/components/Aviso";
+import { useRouter } from "next/navigation";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 import { useOrganizacion } from "@/hooks/useOrganizacion";
 import { apiPyme } from "@/lib/api-pyme";
-import type { PrecioPagadoPendientes } from "@/lib/types-pyme";
+import { hoyAR } from "@/lib/series";
+import type { AnalyticsPyme, PrecioPagadoPendientes, ViajeExtremo } from "@/lib/types-pyme";
+import {
+  RANGOS,
+  cancelacionPct,
+  comparar,
+  duracion,
+  fechaViaje,
+  pendientes,
+  periodo,
+  plata,
+  puntualidadPct,
+  saludo,
+  textoAnterior,
+  type Rango,
+} from "@/lib/analytics-pyme";
+import Aviso from "@/components/Aviso";
+import Capsula from "@/components/ui/Capsula";
+import Recibo, { Corte } from "@/components/ui/Recibo";
+import Esqueleto from "@/components/ui/Esqueleto";
+import Grafico, { VISTAS, introDe, notasDe, porUnidad, type Vista } from "@/components/analytics/Grafico";
 
-function SkeletonCard({ span = 3, alto = false }: { span?: number; alto?: boolean }) {
-  return (
-    <div className={`card span-${span} skeleton-card${alto ? " skeleton-card--alto" : ""}`}>
-      <div className="skeleton-line" />
-      <div className="skeleton-line skeleton-line--valor" />
-    </div>
-  );
+interface Datos {
+  clave: string;
+  actual: AnalyticsPyme;
+  /** El período anterior completo (otra llamada): da la punteada y la duración promedio. */
+  anterior: AnalyticsPyme | null;
 }
 
-const COMPARACION: Record<string, string> = {
-  semanal: "vs. semana anterior",
-  mensual: "vs. mes anterior",
-  personalizado: "vs. período anterior",
-};
+export default function PanelPage() {
+  const { profile } = useAuth();
+  const { id: orgId, puede, loading: cargandoOrg } = useOrganizacion();
+  const verAnalytics = puede("ANALYTICS");
+  const router = useRouter();
 
-/** Variación sin juicio de color: gastar más no es "malo" por sí solo. */
-function Variacion({ pct, vista }: { pct: number | null; vista: string }) {
-  if (pct == null || vista === "todo") return null;
-  const flecha = pct > 0 ? "↑" : pct < 0 ? "↓" : "=";
-  return (
-    <>
-      <span className="delta delta--flat">{flecha} {Math.abs(pct)} %</span>
-      <span>{COMPARACION[vista]}</span>
-    </>
-  );
-}
-
-function Pesos({ n }: { n: number | null }) {
-  if (n == null) return <span className="muted">—</span>;
-  return <><sup>$</sup>{fmtPrecio(n)}</>;
-}
-
-function ExtremoCard({ titulo, e }: { titulo: string; e: Extremo | null }) {
-  return (
-    <div className="card span-4 kpi">
-      <p className="metric__label">{titulo}</p>
-      <p className="metric__value"><Pesos n={e?.monto ?? null} /></p>
-      {e ? (
-        <div className="extreme">
-          <div className="extreme__text">
-            <div className="extreme__route">
-              {e.origen ? separarDireccion(e.origen).calle : "—"} → {e.destino ? separarDireccion(e.destino).calle : "—"}
-            </div>
-            <div className="extreme__id">VJ-{e.id_viaje}</div>
-          </div>
-          <Link href={`/viajes/${e.id_viaje}`} className="extreme__btn">Ver detalle →</Link>
-        </div>
-      ) : (
-        <p className="kpi__foot">Sin viajes finalizados en el período</p>
-      )}
-    </div>
-  );
-}
-
-export default function DashboardPage() {
-  const { periodo, queryParams } = usePeriodo();
-  const { id: orgId } = useOrganizacion();
-  const [resumen, setResumen] = useState<ResumenCliente | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [pendientes, setPendientes] = useState<PrecioPagadoPendientes | null>(null);
-
-  // Precio v2: viajes finalizados sin el precio pagado cargado. Best-effort: si falla no se muestra.
+  // Sin ANALYTICS, la entrada a la web es la primera sección que sí puede ver.
   useEffect(() => {
-    if (orgId == null) return;
-    apiPyme.preciosPagadosPendientes(orgId, 1, 3).then(setPendientes).catch(() => {});
-  }, [orgId]);
+    if (cargandoOrg || verAnalytics) return;
+    router.replace(puede("VER_VIAJES") ? "/viajes" : puede("CHOFERES") || puede("GESTIONAR_VIAJES") ? "/choferes" : "/equipo");
+  }, [cargandoOrg, verAnalytics, puede, router]);
+  const hoy = useMemo(() => hoyAR(), []);
+  const [frase] = useState(() => saludo(profile?.nombre ?? "", new Date().getHours(), Math.random()));
+  const montado = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
-  // Al cambiar el período se vuelve a mostrar el estado de carga. Se ajusta
-  // durante el render (patrón de React) en vez de llamar setState en el efecto.
-  const fetchKey = JSON.stringify(queryParams) + `|${periodo.mode}`;
-  const [prevFetchKey, setPrevFetchKey] = useState(fetchKey);
-  if (fetchKey !== prevFetchKey) {
-    setPrevFetchKey(fetchKey);
-    setLoading(true);
-    setError(null);
+  const [rango, setRango] = useState<Rango>("mes");
+  const [off, setOff] = useState(0);
+  const [vista, setVista] = useState<Vista>("gasto");
+  const [datos, setDatos] = useState<Datos | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pagados, setPagados] = useState<PrecioPagadoPendientes | null>(null);
+
+  const P = periodo(rango, off, hoy);
+  const clave = `${orgId}|${P.desde}|${P.hasta}|${P.agrupar}`;
+
+  useEffect(() => {
+    if (orgId == null || !verAnalytics) return;
+    let vivo = true;
+    (async () => {
+      try {
+        const actual = await apiPyme.analytics(orgId, { desde: P.desde ?? undefined, hasta: P.hasta, agrupar: P.agrupar });
+        if (!vivo) return;
+        setDatos({ clave, actual, anterior: null });
+        setError(null);
+        const pa = actual.periodo_anterior;
+        if (pa) {
+          const anterior = await apiPyme.analytics(orgId, { desde: pa.desde, hasta: pa.hasta, agrupar: P.agrupar }).catch(() => null);
+          if (vivo) setDatos((d) => (d && d.clave === clave ? { ...d, anterior } : d));
+        }
+      } catch (e) {
+        if (vivo) setError(e instanceof Error ? e.message : "No se pudo cargar el resumen.");
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+    // `clave` resume el período y la PyME.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave, verAnalytics]);
+
+  // Precio v2: viajes terminados sin el precio pagado cargado. Best-effort.
+  const verViajes = puede("VER_VIAJES");
+  useEffect(() => {
+    if (orgId == null || !verViajes) return;
+    apiPyme.preciosPagadosPendientes(orgId, 1, 3).then(setPagados).catch(() => {});
+  }, [orgId, verViajes]);
+
+  if (!verAnalytics) {
+    return (
+      <div className="fl-pantalla fl">
+        <div className="fl-sin-permiso">
+          <h1 className="fl-titulo" style={{ fontSize: 36 }}>
+            No tenés acceso a Analytics
+          </h1>
+          <p className="fl-sub">Pedile al dueño de la PyME que te dé el permiso, desde Equipo.</p>
+        </div>
+      </div>
+    );
   }
 
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if ("desde" in queryParams) {
-      params.set("desde", queryParams.desde);
-      params.set("hasta", queryParams.hasta);
-    }
-    params.set("vista", periodo.mode);
-    params.set("tz", String(new Date().getTimezoneOffset()));
-    if (orgId != null) params.set("org", String(orgId));
-    fetch(`/api/analytics/cliente/resumen?${params}`)
-      .then((r) => { if (!r.ok) throw new Error(`Error ${r.status}`); return r.json() as Promise<ResumenCliente>; })
-      .then(setResumen)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Error"))
-      .finally(() => setLoading(false));
-  }, [queryParams, periodo.mode, orgId]);
+  const a = datos && datos.clave === clave ? datos.actual : null;
+  const ant = datos && datos.clave === clave ? datos.anterior : null;
+  const pa = a?.periodo_anterior ?? null;
+  const vs = pa ? textoAnterior(pa.desde, pa.hasta) : null;
+  const punt = a ? puntualidadPct(a.puntualidad) : null;
+  const canc = a ? cancelacionPct(a.tasa_cancelacion) : null;
+  const pend = a ? pendientes(a) : 0;
+  const hayGrafico = rango !== "hoy";
+  const por = porUnidad(P.agrupar);
+  const vistas = VISTAS.map((v) => (v.id === "gasto" ? { ...v, label: `Gasto por ${por}` } : v));
 
-  const r = resumen;
-  const maxViajes = r ? Math.max(1, ...r.serie.map((b) => b.solicitados)) : 1;
-  const maxGasto = r ? Math.max(1, ...r.serie.map((b) => b.gasto)) : 1;
-  const totalZonaGasto = r ? (r.gasto_por_zona.CABA + r.gasto_por_zona.PROVINCIA + r.gasto_por_zona.MIXTO) || 1 : 1;
-  const pctFinalizados = r && r.cantidad_fletes > 0 ? Math.round((r.finalizados / r.cantidad_fletes) * 100) : 0;
+  function elegirRango(r: Rango) {
+    setRango(r);
+    setOff(0);
+  }
 
   return (
-    <div>
-      <div className="section-header section-header--wrap">
-        <div>
-          <h2>Analytics</h2>
-          <p>Resumen de {etiquetaPeriodo(periodo.mode, periodo.desde, periodo.hasta)}</p>
-        </div>
-        <PeriodoSelector conTodo />
-      </div>
-
-      {error && <Aviso>{error}</Aviso>}
-
-      {pendientes && pendientes.total > 0 && (
-        <Aviso tipo="info" titulo="¿Cuánto le pagaste al chofer?">
-          {pendientes.total === 1 ? "Hay 1 viaje finalizado" : `Hay ${pendientes.total} viajes finalizados`} sin el precio
-          que pagaste. Cargarlo nos ayuda a ajustar los estimados:{" "}
-          {pendientes.viajes.map((v, i) => (
-            <span key={v.id_viaje}>
-              {i > 0 && ", "}
-              <Link href={`/viajes/${v.id_viaje}`}>VJ-{v.id_viaje}</Link>
-            </span>
-          ))}
-          {pendientes.total > pendientes.viajes.length ? " y más." : "."}
-        </Aviso>
-      )}
-
-      {/* Fila 1 — lo que más se mira: cuánto, cuántos, a qué precio, con qué servicio */}
-      <div className="grid-12 grid-row">
-        {loading || !r ? (
-          <><SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard /></>
-        ) : (
-          <>
-            <div className="card span-3 card--ink kpi">
-              <p className="metric__label">Total gastado</p>
-              <p className="metric__value"><Pesos n={r.total_gastado} /></p>
-              <p className="kpi__foot"><Variacion pct={r.variacion.total_gastado} vista={r.vista} /></p>
-            </div>
-            <div className="card span-3 kpi">
-              <p className="metric__label">Fletes finalizados</p>
-              <p className="metric__value">
-                {r.finalizados}
-                <small>de {r.cantidad_fletes} solicitados</small>
-              </p>
-              <div className="progress" aria-hidden="true"><div className="progress__fill" style={{ width: `${pctFinalizados}%` }} /></div>
-              <p className="kpi__foot">
-                {r.cancelados > 0 ? `${r.cancelados} cancelado${r.cancelados !== 1 ? "s" : ""}` : "Sin cancelaciones"}
-              </p>
-            </div>
-            <div className="card span-3 kpi">
-              <p className="metric__label">Costo promedio</p>
-              <p className="metric__value"><Pesos n={r.costo_promedio} /></p>
-              <p className="kpi__foot"><Variacion pct={r.variacion.costo_promedio} vista={r.vista} /></p>
-            </div>
-            <div className="card span-3 kpi">
-              <p className="metric__label">Puntualidad</p>
-              <p className="metric__value">
-                {r.puntualidad.porcentaje_a_tiempo != null ? <>{r.puntualidad.porcentaje_a_tiempo}<small>%</small></> : <span className="muted">—</span>}
-              </p>
-              <p className="kpi__foot">
-                {r.puntualidad.medidos > 0
-                  ? `${r.puntualidad.a_tiempo} de ${r.puntualidad.medidos} arrancaron a tiempo`
-                  : "Sin viajes iniciados en el período"}
-              </p>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Fila 2 — evolución y dónde se va la plata */}
-      <div className="grid-12 grid-row">
-        {loading || !r ? (
-          <><SkeletonCard span={8} alto /><SkeletonCard span={4} alto /></>
-        ) : (
-          <>
-            <div className="card span-8">
-              <div className="card-head">
-                <div>
-                  <p className="card-title">Evolución</p>
-                  <p className="card-sub">Viajes solicitados y gasto de los finalizados</p>
-                </div>
-                <div className="leyenda">
-                  <span className="leyenda__item"><span className="leyenda__swatch leyenda__swatch--viajes" />Viajes</span>
-                  <span className="leyenda__item"><span className="leyenda__swatch leyenda__swatch--gasto" />Gasto</span>
-                </div>
-              </div>
-              {r.serie.length === 0 ? (
-                <div className="empty">Sin datos para graficar</div>
-              ) : (
-                <div className="bars bars--dual" style={{ gridTemplateColumns: `repeat(${r.serie.length}, 1fr)`, gap: r.serie.length > 10 ? 6 : 14 }}>
-                  {r.serie.map((b) => (
-                    <div className="bar" key={b.desde}>
-                      <span className="bar__tip">{b.solicitados} viaje{b.solicitados !== 1 ? "s" : ""} · {formatARS(b.gasto)}</span>
-                      <div className="bar__pair">
-                        <div className="bar__col--viajes" style={{ height: `${(b.solicitados / maxViajes) * 100}%` }} />
-                        <div className="bar__col--gasto" style={{ height: `${(b.gasto / maxGasto) * 100}%` }} />
-                      </div>
-                      <span className="bar__label">{b.label}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="card span-4">
-              <p className="card-title">Gasto por zona</p>
-              <p className="card-sub">Pesos de los finalizados · cantidad de viajes</p>
-              {([
-                { zone: "CABA", cls: "" },
-                { zone: "PROVINCIA", cls: "zone-fill--prov" },
-                { zone: "MIXTO", cls: "zone-fill--mixto" },
-              ] as const).map((z) => (
-                <div className="zone-row zone-row--rich" key={z.zone}>
-                  <span className="zone-name">{z.zone === "PROVINCIA" ? "Provincia" : z.zone === "MIXTO" ? "Mixto" : "CABA"}</span>
-                  <div className="zone-track">
-                    <div className={`zone-fill ${z.cls}`} style={{ width: `${(r.gasto_por_zona[z.zone] / totalZonaGasto) * 100}%` }} />
-                  </div>
-                  <span className="zone-amount">
-                    {formatARS(r.gasto_por_zona[z.zone])}
-                    <small>{r.por_zona[z.zone]} viaje{r.por_zona[z.zone] !== 1 ? "s" : ""}</small>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Fila 3 — extremos y calidad del servicio */}
-      <div className="grid-12 grid-row">
-        {loading || !r ? (
-          <><SkeletonCard span={4} /><SkeletonCard span={4} /><SkeletonCard span={4} /></>
-        ) : (
-          <>
-            <ExtremoCard titulo="Flete más caro" e={r.flete_mas_caro} />
-            <ExtremoCard titulo="Flete más barato" e={r.flete_mas_barato} />
-            <div className="card span-4 kpi">
-              <p className="metric__label">Servicio</p>
-              <div className="mini-stats">
-                <div>
-                  <p className="mini-stat__label">Cancelación</p>
-                  <p className="mini-stat__value">{r.tasa_cancelacion != null ? `${r.tasa_cancelacion} %` : "—"}</p>
-                </div>
-                <div>
-                  <p className="mini-stat__label">Duración prom.</p>
-                  <p className="mini-stat__value">{formatDuracion(r.duracion_promedio)}</p>
-                </div>
-              </div>
-              <p className="kpi__foot">
-                {r.alertas_disponible
-                  ? `${r.alertas_count} alerta${r.alertas_count !== 1 ? "s" : ""} de desvío o parada`
-                  : "Alertas: el backend todavía no informa el conteo por viaje"}
-              </p>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Fila 4 — destinos */}
-      {!loading && r && r.top_destinos.length > 0 && (
-        <div className="grid-12">
-          <div className="card span-12">
-            <p className="card-title">Destinos frecuentes</p>
-            <p className="card-sub">Direcciones a las que más viajes pediste en el período</p>
-            {r.top_destinos.map((d, i) => {
-              const { calle, localidad } = separarDireccion(d.direccion);
-              return (
-                <div className="dest-row" key={d.direccion}>
-                  <div className="dest-rank">{String(i + 1).padStart(2, "0")}</div>
-                  <div>
-                    <div className="dest-addr">{calle}</div>
-                    <div className="dest-zone">{[localidad, d.zona].filter(Boolean).join(" · ")}</div>
-                  </div>
-                  <div className="dest-count">{d.count}<small>viajes</small></div>
-                </div>
-              );
-            })}
+    <div className="fl-pantalla fl an">
+      <div className="fl-pagina">
+        <header className="an__cabeza fl-entra">
+          {/* La frase se elige al azar en cada visita: sólo se muestra en el cliente, para no chocar con el HTML del servidor. */}
+          <h1 className="fl-titulo an__saludo">{montado ? frase : "\u00A0"}</h1>
+          <p className="an__bajada">Esto es lo que pasó con tus viajes.</p>
+          <div className="an__periodo">
+            {rango !== "todo" && (
+              <button type="button" className="an__flecha" aria-label="Período anterior" onClick={() => setOff((o) => o - 1)}>
+                <ChevronLeft size={18} />
+              </button>
+            )}
+            <h2 className="fl-titulo an__label">{P.label}</h2>
+            {rango !== "todo" && (
+              <button type="button" className="an__flecha" aria-label="Período siguiente" onClick={() => setOff((o) => o + 1)}>
+                <ChevronRight size={18} />
+              </button>
+            )}
           </div>
-        </div>
+          <Capsula etiqueta="Período" items={RANGOS} activo={rango} onElegir={elegirRango} ancho={80} />
+        </header>
+
+        {error && <Aviso>{error}</Aviso>}
+
+        {pagados && pagados.total > 0 && (
+          <Aviso tipo="info" titulo="¿Cuánto le pagaste al chofer?">
+            {pagados.total === 1 ? "Hay 1 viaje terminado" : `Hay ${pagados.total} viajes terminados`} sin el precio que pagaste.
+            Cargarlo nos ayuda a ajustar los estimados:{" "}
+            {pagados.viajes.map((v, i) => (
+              <span key={v.id_viaje}>
+                {i > 0 && ", "}
+                <Link href={`/viajes/${v.id_viaje}`}>VJ-{v.id_viaje}</Link>
+              </span>
+            ))}
+            {pagados.total > pagados.viajes.length ? " y más." : "."}
+          </Aviso>
+        )}
+
+        <Recibo className="an__recibo fl-entra" cuerpo="an__recibo-cuerpo">
+          <div className="an__res-cabeza">
+            <h2 className="fl-titulo an__res-titulo">Resumen · {P.label}</h2>
+            <span className="an__vs">{vs ? `Comparado con ${vs}` : rango === "todo" ? "Desde que empezaste" : ""}</span>
+          </div>
+          <Corte />
+          <div className="an__res">
+            <div className="an__total">
+              <span className="fl-etiqueta">Total gastado</span>
+              {a ? <strong className="an__total-num">{plata(a.total_gastado)}</strong> : <Esqueleto ancho="80%" alto={56} />}
+              {a ? <span className="an__cmp">{comparar(a.total_gastado, pa?.total_gastado, plata, vs)}</span> : <Esqueleto ancho="60%" />}
+            </div>
+            <div className="an__kpis">
+              <Kpi titulo="Terminados" valor={a ? `${a.finalizados} de ${a.solicitados}` : null} detalle={a && comparar(a.finalizados, pa?.finalizados, (v) => `${v} viajes`, vs)} />
+              <Kpi titulo="Cancelación" valor={a ? (canc === null ? "—" : `${canc} %`) : null} detalle={a && comparar(canc, cancelacionPct(pa?.tasa_cancelacion ?? null), (v) => `${v} %`, vs, "pp")} />
+              <Kpi titulo="Pendientes" valor={a ? String(pend) : null} detalle={a && (pend ? "Pedidos para este período y todavía sin hacer" : "No queda nada pendiente")} neutro />
+              <Kpi titulo="Costo promedio" valor={a ? (a.costo_promedio === null ? "—" : plata(a.costo_promedio)) : null} detalle={a && comparar(a.costo_promedio, pa?.costo_promedio, plata, vs)} />
+              <Kpi titulo="Puntualidad" valor={a ? (punt === null ? "—" : `${punt} %`) : null} detalle={a && comparar(punt, pa ? puntualidadPct(pa.puntualidad) : null, (v) => `${v} %`, vs, "pp")} />
+              <Kpi
+                titulo="Duración promedio"
+                valor={a ? duracion(a.duracion_promedio_min) : null}
+                detalle={a && (pa && !ant ? "Comparando…" : comparar(a.duracion_promedio_min, ant?.duracion_promedio_min, duracion, vs))}
+              />
+            </div>
+          </div>
+          <Corte />
+          <div className="an__extremos">
+            <Extremo titulo="Viaje más caro" e={a?.flete_mas_caro} cargando={!a} />
+            <Extremo titulo="Viaje más barato" e={a?.flete_mas_barato} cargando={!a} />
+          </div>
+        </Recibo>
+
+        {hayGrafico && (
+          <Recibo className="an__recibo an__recibo--graf fl-entra" cuerpo="an__graf-cuerpo">
+            <div className="an__graf-cabeza">
+              <h2 className="fl-titulo an__res-titulo">{vistas.find((v) => v.id === vista)?.label}</h2>
+              <Capsula etiqueta="Gráfico" items={vistas} activo={vista} onElegir={setVista} ancho={196} />
+            </div>
+            <p className="an__intro">{introDe(vista, P.agrupar)}</p>
+            {a ? (
+              <Grafico vista={vista} evolucion={a.evolucion} anterior={ant?.evolucion ?? null} agrupar={P.agrupar} rango={rango} ejeX={P.ejeX} hoy={hoy} />
+            ) : (
+              <Esqueleto alto={340} style={{ margin: "20px 0" }} />
+            )}
+            <Corte />
+            <span className="fl-etiqueta">Cómo leerlo</span>
+            <ul className="an__notas">
+              {notasDe(vista, P.agrupar, pa !== null).map((n) => (
+                <li key={n.texto}>
+                  <span className={`an__marca an__marca--${n.marca}`} aria-hidden="true" />
+                  {n.texto}
+                </li>
+              ))}
+            </ul>
+          </Recibo>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Kpi({ titulo, valor, detalle, neutro }: { titulo: string; valor: string | null; detalle: string | null | undefined | false; neutro?: boolean }) {
+  return (
+    <div className="an__kpi">
+      <div className="an__kpi-fila">
+        <span className="an__kpi-titulo">{titulo}</span>
+        {valor === null ? <Esqueleto ancho={110} alto={28} /> : <strong className="an__kpi-valor">{valor}</strong>}
+      </div>
+      {detalle ? <span className={neutro ? "an__kpi-det" : "an__cmp"}>{detalle}</span> : <Esqueleto ancho="70%" />}
+    </div>
+  );
+}
+
+function Extremo({ titulo, e, cargando }: { titulo: string; e: ViajeExtremo | null | undefined; cargando: boolean }) {
+  return (
+    <div className="an__extremo">
+      <div className="an__kpi-fila">
+        <span className="an__kpi-titulo">{titulo}</span>
+        {cargando ? <Esqueleto ancho={120} alto={28} /> : <strong className="an__kpi-valor">{e ? plata(e.monto) : "—"}</strong>}
+      </div>
+      {cargando ? (
+        <Esqueleto ancho="60%" />
+      ) : !e ? (
+        <span className="an__kpi-det">Todavía no hay viajes terminados</span>
+      ) : (
+        <>
+          {/* Origen, destino e id vienen sólo con VER_VIAJES (o dueño). */}
+          {e.origen && e.destino && (
+            <span className="an__kpi-det">
+              {e.origen} → {e.destino}
+            </span>
+          )}
+          <span className="an__meta">
+            {e.id_viaje ? (
+              <Link href={`/viajes/${e.id_viaje}`}>VJ-{e.id_viaje}</Link>
+            ) : null}
+            {e.id_viaje ? " · " : ""}
+            {fechaViaje(e.fecha)}
+          </span>
+        </>
       )}
     </div>
   );
