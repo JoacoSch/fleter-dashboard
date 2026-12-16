@@ -40,6 +40,7 @@ updated: 2026-12-16
 
 ## Done
 - [x] Producción no llegaba al backend (registro de chofer daba 405): NEXT_PUBLIC_API_URL valía "[SENSITIVE]" en Production y Preview desde el 11-12. Recargada con las URLs de Railway (prod y staging) y redeploy (16-12, fleter-h5jix9wf1). `vercel env pull` la muestra vacía: verificar en el bundle
+- [x] Producción volvió a "[SENSITIVE]" (URL del back + apiKey/authDomain/projectId de Firebase): a las 00:15 del 16-12 se subió un deploy `--prebuilt` armado localmente, que hornea las variables sensibles como ese texto. Redeploy con build en Vercel (fleter-r8eev2dax); bundle verificado: back de Railway prod, Firebase fleter-prod válida. No usar `vercel deploy --prebuilt` en este proyecto
 - [x] Rediseño de la PyME mergeado en main (rama `rediseno-pyme`) y versión de celular de las 10 pantallas del paquete de diseño (15-12); docs/CAMBIOS-REDISENO-12-2026.md → "Versión de celular"
 - [x] Redeploy a producción con el fix de Google (15-12, main 4f41435, fleter-kuk1fbony); .next-vfy-* excluido del deploy en .vercelignore
 - [x] Google en producción roto otra vez (15-12): el deploy de cb4aa68 salió sin el fix de popupRedirectResolver (estaba sólo en local); rebase sobre origin/main
