@@ -1,7 +1,7 @@
 ---
 project: Fleter dashboard
 status: active        # active | paused | done
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 <!-- Antes de tomar algo de acá, leer OPEN.md: lo que toca una decisión ABIERTA no se implementa. -->
@@ -39,6 +39,7 @@ updated: 2026-12-15
 - [ ] Licencia opcional: espera a que el backend prenda LICENCIA_OPCIONAL (docs/PEDIDO-BACKEND-20-10.md)
 
 ## Done
+- [x] Producción no llegaba al backend (registro de chofer daba 405): NEXT_PUBLIC_API_URL valía "[SENSITIVE]" en Production y Preview desde el 11-12. Recargada con las URLs de Railway (prod y staging) y redeploy (16-12, fleter-h5jix9wf1). `vercel env pull` la muestra vacía: verificar en el bundle
 - [x] Rediseño de la PyME mergeado en main (rama `rediseno-pyme`) y versión de celular de las 10 pantallas del paquete de diseño (15-12); docs/CAMBIOS-REDISENO-12-2026.md → "Versión de celular"
 - [x] Redeploy a producción con el fix de Google (15-12, main 4f41435, fleter-kuk1fbony); .next-vfy-* excluido del deploy en .vercelignore
 - [x] Google en producción roto otra vez (15-12): el deploy de cb4aa68 salió sin el fix de popupRedirectResolver (estaba sólo en local); rebase sobre origin/main
