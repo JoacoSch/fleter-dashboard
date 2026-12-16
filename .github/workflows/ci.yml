@@ -126,11 +126,8 @@ jobs:
       - name: Instalar Vercel CLI
         run: npm install -g vercel@latest
 
-      - name: Traer configuración de producción del proyecto
-        run: vercel pull --yes --environment=production --token=$VERCEL_TOKEN
-
-      - name: Build de producción
-        run: vercel build --prod --token=$VERCEL_TOKEN
-
-      - name: Deploy (artefacto ya buildeado)
-        run: vercel deploy --prebuilt --prod --token=$VERCEL_TOKEN
+      # El build lo hace Vercel, no el runner: las env vars del proyecto son "sensitive" y
+      # `vercel pull` las baja como el texto "[SENSITIVE]", que `vercel build` + `--prebuilt`
+      # horneaban en el bundle (URL del back y Firebase rotos en producción, 16-12).
+      - name: Deploy (build en Vercel con las env vars reales)
+        run: vercel deploy --prod --yes --token=$VERCEL_TOKEN
